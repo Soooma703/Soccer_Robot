@@ -1,0 +1,31 @@
+# RoboCup MSL用 オムニホイール（ホロノミック）ロボットモデル
+# 指示事項: サイズは直径50cmの円形、全方位移動(PlanarMove)をサポートすること。
+
+bodies:
+  - name: base_link
+    pose: [0, 0, 0] # 初期位置
+    type: dynamic
+    color: [0.0, 0.0, 1.0, 1.0] # 青色
+    footprints:
+      - type: circle
+        radius: 0.25 # 直径50cm (半径0.25m)
+        center: [0.0, 0.0]
+        density: 1.0
+        friction: 0.5
+        restitution: 0.2
+
+plugins:
+  - type: ModelTfPublisher
+    name: tf_publisher
+    update_rate: 100.0
+    reference_link: "map" # Simulator as HAL ルーティングのため map基準のTFを出力
+
+  - type: PlanarMove
+    name: omni_drive
+    # 全方位（前後・左右・旋回）の移動を可能にするプラグイン設定
+    # cmd_velを購読して、その速度ベクトルをそのままロボットの物理シミュレーションに反映します。
+    body: base_link
+    odom_frame_id: "odom" # 仮想Odometryフレーム
+    twist_topic: "/cmd_vel" # Behaviorが出力する /cmd_vel を受信
+    odom_topic: "/odom" # VisionやBehaviorへ /odom を送信
+    update_rate: 100.0

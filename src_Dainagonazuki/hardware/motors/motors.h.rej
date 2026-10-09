@@ -1,0 +1,9 @@
+diff a/src/hardware/motors/motors.h b/src/hardware/motors/motors.h	(rejected hunks)
+@@ -9,6 +9,7 @@
+ #define MOTOR_NUM   (5)
+ 
+ // ホイール半径 [m]
++const double WHEEL_RADIUS  = 0.0505;
+ 
+ 
+ // 中心からホイールまでの長さ [m]

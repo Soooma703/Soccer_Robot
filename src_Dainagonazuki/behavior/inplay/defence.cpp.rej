@@ -1,0 +1,10 @@
+diff a/src/behavior/inplay/defence.cpp b/src/behavior/inplay/defence.cpp	(rejected hunks)
+@@ -268,7 +268,7 @@
+         if (data.teammates[i].role != Role::Goalie && data.teammates[i].available) num++;
+     }
+ 
+-    //num = 3; // DFテスト用
++    num = 3; // DFテスト用
+ 
+ 
+     /*/ 敵ハブボール検知テスト

@@ -1,0 +1,29 @@
+//
+// File: FingerMotorVelocity_terminate.h
+//
+// MATLAB Coder version            : 2.8
+// C/C++ source code generated on  : 17-Mar-2017 17:12:21
+//
+#ifndef __FINGERMOTORVELOCITY_TERMINATE_H__
+#define __FINGERMOTORVELOCITY_TERMINATE_H__
+
+// Include Files
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include "rt_defines.h"
+#include "rt_nonfinite.h"
+#include "rtwtypes.h"
+#include "FingerMotorVelocity_types.h"
+
+// Function Declarations
+extern void FingerMotorVelocity_terminate();
+
+#endif
+
+//
+// File trailer for FingerMotorVelocity_terminate.h
+//
+// [EOF]
+//

@@ -1,0 +1,12 @@
+diff a/src/behavior/inplay/dribble.cpp b/src/behavior/inplay/dribble.cpp	(rejected hunks)
+@@ -35,8 +35,8 @@
+ 
+ 
+             // 速度
+-			//velocity = 1.0;
+-            velocity = 1.6;
++			velocity = 1.0;
++            //velocity = 1.6;
+ 
+             //  フィンガーは閉じておく
+             hardware.finger = FINGER_CLOSE;

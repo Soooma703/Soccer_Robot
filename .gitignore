@@ -1,0 +1,16 @@
+# ROS 2 / colcon
+build/
+install/
+log/
+# Python
+__pycache__/
+*.pyc
+# OS
+.DS_Store
+__MACOSX/
+# 旧Windowsビルド成果物
+*.obj
+*.pdb
+*.ilk
+*.sdf
+*.suo

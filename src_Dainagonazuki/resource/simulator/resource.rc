@@ -1,0 +1,243 @@
+// Microsoft Visual C++ generated resource script.
+//
+#include <windows.h>
+#include "resource.h"
+
+// Static text
+//
+#ifndef IDC_STATIC
+#define IDC_STATIC -1
+#endif
+
+#define APSTUDIO_READONLY_SYMBOLS
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 2 resource.
+//
+
+/////////////////////////////////////////////////////////////////////////////
+#undef APSTUDIO_READONLY_SYMBOLS
+
+/////////////////////////////////////////////////////////////////////////////
+// 日本語 resources
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_JPN)
+#ifdef _WIN32
+LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
+#pragma code_page(932)
+#endif //_WIN32
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Icon
+//
+
+// Icon with lowest ID value placed first to ensure application icon
+// remains consistent on all systems.
+IDI_ICON                ICON                    "icon.ico"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+#ifdef DRAWSTUFF_EXPORTS
+#define VER_COMMENT                 "Sample Application"
+#define VER_COMPANYNAME             "Hibikino-Musashi"
+#define VER_FILEDESCRIPTION         "Drawstuff Simple 3D Library"
+#define VER_FILEVERSION             "1.0"
+#define VER_INTERNAL_NAME           "Drawstuff Plus"
+#define VER_LEGALCOPYRIGHT          "Copyright(C) 2010 Hibikino-Musashi."
+#define VER_ORIGINAL_FILENAME       "drawstuff.dll"
+#define VER_PRODUCTNAME             "ds+ (Drawstuff Plus)"
+#define VER_PRODUCTVERSION          "1.0"
+#else
+#define VER_COMMENT                 "RoboCup MSL Simulator"
+#define VER_COMPANYNAME             "Hibikino-Musashi"
+#define VER_FILEDESCRIPTION         "RoboCup MSL Simulator"
+#define VER_FILEVERSION             "1.0"
+#define VER_INTERNAL_NAME           "RoboCup MSL Simulator"
+#define VER_LEGALCOPYRIGHT          "Copyright(C) 2012 Hibikino-Musashi."
+#define VER_ORIGINAL_FILENAME       "simulator.exe"
+#define VER_PRODUCTNAME             "Simulator"
+#define VER_PRODUCTVERSION          "1.0"
+#endif
+
+1 VERSIONINFO
+ FILEVERSION 1,0,0,1
+ PRODUCTVERSION 1,0,0,1
+ FILEFLAGSMASK 0x0L
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x0L
+ FILETYPE 0x0L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041104B0"
+        BEGIN
+            VALUE "Comments",         VER_COMMENT
+            VALUE "CompanyName",      VER_COMPANYNAME
+            VALUE "FileDescription",  VER_FILEDESCRIPTION
+            VALUE "FileVersion",      VER_FILEVERSION
+            VALUE "InternalName",     VER_INTERNAL_NAME
+            VALUE "LegalCopyright",   VER_LEGALCOPYRIGHT
+            VALUE "OriginalFilename", VER_ORIGINAL_FILENAME
+            VALUE "ProductName",      VER_PRODUCTNAME
+            VALUE "ProductVersion",   VER_PRODUCTVERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x411, 1200
+    END
+END
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialog
+//
+
+IDD_ABOUT DIALOGEX 0, 0, 257, 105
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+CAPTION "バージョン情報"
+FONT 10, "ＭＳ Ｐゴシック", 0, 0, 0x0
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,200,84,50,14
+    ICON            IDI_ICON,IDC_MYICON,14,9,20,20
+    LTEXT           "ds+(Drawstuff Plus) - シミュレーション環境 -",IDC_STATIC,42,8,160,8
+    LTEXT           "クリック+ドラッグで視点を変更することが出来ます。",IDC_STATIC,14,37,160,8
+    LTEXT           "左クリック - カメラの向き",IDC_STATIC,21,51,80,8
+    LTEXT           "右クリック - カメラの位置",IDC_STATIC,21,64,80,8
+    LTEXT           "中央ボタン - カメラの高さ",IDC_STATIC,21,77,80,8
+    LTEXT           "Copyright (C) 2001-2010 Hibikino-Musashi.",IDC_STATIC,42,19,160,8
+END
+
+
+#ifdef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// TEXTINCLUDE
+//
+
+1 TEXTINCLUDE 
+BEGIN
+    "resource.h\0"
+END
+
+2 TEXTINCLUDE 
+BEGIN
+    "#include ""afxres.h""\r\n"
+    "\0"
+END
+
+3 TEXTINCLUDE 
+BEGIN
+    "\r\n"
+    "\0"
+END
+
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Menu
+//
+
+IDR_MENU MENU 
+BEGIN
+    POPUP "ファイル(&F)"
+    BEGIN
+        MENUITEM "開く(&O)",                         IDM_OPEN
+        MENUITEM SEPARATOR
+        MENUITEM "終了(&X)\tCtrl+X",                 IDM_EXIT
+    END
+    POPUP "シミュレーション(&S)"
+    BEGIN
+        MENUITEM "一時停止(&P)\tCtrl+P",             IDM_PAUSE
+        MENUITEM "シングルステップ(&O)\tCtrl+O",     IDM_SINGLE_STEP
+        MENUITEM SEPARATOR
+        MENUITEM "フレームレートの固定(&F)\tCtrl+F", IDM_FIX_FRAMERATE,    CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "設定の自動保存(&S)",               IDM_AUTO_SAVE,        CHECKED
+    END
+    POPUP "表示(&V)"
+    BEGIN
+        MENUITEM "影表示(&S)\tCtrl+S",               IDM_SHADOWS,        CHECKED
+        MENUITEM "テクスチャ表示(&T)\tCtrl+T",       IDM_TEXTURES,        CHECKED
+        MENUITEM "グリッド表示(&G)\tCtrl+G",         IDM_GRIDS,            CHECKED
+        MENUITEM "ステータスバー表示(&B)\tCtrl+B",   IDM_STATUS,            CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "全画面表示\tAlt+Enter",            IDM_FULLSCREEN,        CHECKED
+    END
+    POPUP "ヘルプ(&H)"
+    BEGIN
+        MENUITEM "バージョン情報(&A)",               IDM_ABOUT
+    END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// DESIGNINFO
+//
+
+#ifdef APSTUDIO_INVOKED
+GUIDELINES DESIGNINFO 
+BEGIN
+    IDD_ABOUT, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 250
+        VERTGUIDE, 25
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 98
+    END
+END
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Accelerator
+//
+
+IDR_ACCELERATOR ACCELERATORS 
+BEGIN
+    "X",            IDM_EXIT,               VIRTKEY, CONTROL, NOINVERT
+    VK_RETURN,      IDM_FULLSCREEN,         VIRTKEY, ALT, NOINVERT
+    "P",            IDM_PAUSE,              VIRTKEY, CONTROL, NOINVERT
+    "F",            IDM_FIX_FRAMERATE,      VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_SHADOWS,            VIRTKEY, CONTROL, NOINVERT
+    "O",            IDM_SINGLE_STEP,        VIRTKEY, CONTROL, NOINVERT
+    "T",            IDM_TEXTURES,           VIRTKEY, CONTROL, NOINVERT
+    "G",            IDM_GRIDS,              VIRTKEY, CONTROL, NOINVERT
+    "B",            IDM_STATUS,             VIRTKEY, CONTROL, NOINVERT
+END
+
+#endif    // 日本語 resources
+/////////////////////////////////////////////////////////////////////////////
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Manifest
+//
+//CREATEPROCESS_MANIFEST_RESOURCE_ID  RT_MANIFEST  "xpstyle.manifest"
+/////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 3 resource.
+//
+
+
+/////////////////////////////////////////////////////////////////////////////
+#endif    // not APSTUDIO_INVOKED
+

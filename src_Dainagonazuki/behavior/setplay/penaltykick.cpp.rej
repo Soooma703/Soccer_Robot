@@ -1,0 +1,10 @@
+diff a/src/behavior/setplay/penaltykick.cpp b/src/behavior/setplay/penaltykick.cpp	(rejected hunks)
+@@ -92,7 +92,7 @@
+ 
+                             // 1.0秒経過したらキックして次へ
+                             if (now - last > 1000) {
+-                                hardware.kicker.power = KICKER_HIGH_POWER;
++								hardware.kicker.power = KICKER_HIGH_POWER;
+                                 last = now;
+                                 state++;
+                             }

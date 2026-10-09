@@ -1,0 +1,10 @@
+diff a/src/behavior/move.cpp b/src/behavior/move.cpp	(rejected hunks)
+@@ -23,7 +23,7 @@
+ 			velocity	= threshold_velocity;
+ 		}
+ 	}
+-
++	printf("v:%f\n", velocity);
+     // 速度制限
+     if (velocity < 0.0) velocity = 0.0;
+     if (velocity > MAX_VELOCITY) velocity = MAX_VELOCITY;

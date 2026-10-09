@@ -1,0 +1,10 @@
+diff a/src/behavior/remote.cpp b/src/behavior/remote.cpp	(rejected hunks)
+@@ -130,7 +130,7 @@
+         case State::Init:
+             printf("コンパス校正待機中(サーボONで開始)\n");
+             // サーボONで開始
+-            if (data.hardware.servo_switch == 1) {
++            if (data.hardware.servo_switch == 0) {
+                 Beep(800, 500);
+                 time = muGetTickCount();
+                 data.state = State::InPlay::Ready;
