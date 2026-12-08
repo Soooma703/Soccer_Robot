@@ -1,6 +1,21 @@
 #include "./behavior.h"
 namespace musashi_behavior{
 #define TEST 1
+
+// ROS 2 port: the legacy code left the non-commander side of role assignment
+// commented out (it was unused with ROLE = 1). With dynamic roles
+// (fixed_role = 0) the other robots now take the role the commander ordered,
+// which reaches them through team/state (PlayerState.orders).
+static void followCommanderOrders(Data &data, int commander)
+{
+	if (fixed_role() != 0 || data.role == Role::Goalie) return;
+	if (commander < 1 || commander > MAX_ROBOT_NUM) return;
+	const Teammate &c = data.teammates[commander - 1];
+	if (!c.available) return;
+	const int order = c.orders[data.id - 1];
+	if (order >= Role::Alpha && order <= Role::Delta) data.role = order;
+}
+
 // --------------------------------------------------------------------------
 // Behavior::choice(データ)
 // 行動選択
@@ -112,8 +127,8 @@ void Behavior::choice(Data &data)
 		}
 		else {
 		    // リーダーからの指令
-		//    data.role = data.teammates[commander - 1].orders[data.id - 1];  
-		}
+		followCommanderOrders(data, commander);  // was commented out in legacy
+}
 	}
 	// セットプレイ
 	else if (isSetPlay) {
@@ -127,7 +142,8 @@ void Behavior::choice(Data &data)
 				}
 				else {
 					// リーダーからの指令
-					/*data.role = data.teammates[commander - 1].orders[data.id - 1];*/
+					followCommanderOrders(data, commander);  // was commented out in legacy
+
 				}
 			}
 		}
@@ -141,8 +157,8 @@ void Behavior::choice(Data &data)
 				}
 				else {
 					// リーダーからの指令
-					//data.role = data.teammates[commander - 1].orders[data.id - 1];
-				}
+					followCommanderOrders(data, commander);  // was commented out in legacy
+}
 			}
 		}
 		
@@ -154,8 +170,8 @@ void Behavior::choice(Data &data)
 			}
 			else {
 				// リーダーからの指令
-				//data.role = data.teammates[commander - 1].orders[data.id - 1];
-			}
+				followCommanderOrders(data, commander);  // was commented out in legacy
+}
 		}
 
 		// タイマーを初期化

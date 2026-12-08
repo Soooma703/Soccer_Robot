@@ -11,3 +11,4 @@ Polar2D my_goal
 geometry_msgs/Pose position
 geometry_msgs/Pose moveto
 Polar2D obstacle
+int32[] orders     # role the commander assigns to each robot (index = id - 1)

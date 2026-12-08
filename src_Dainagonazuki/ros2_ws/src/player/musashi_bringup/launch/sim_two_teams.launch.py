@@ -39,6 +39,13 @@ def make_nodes(context):
 
     common = {'use_sim_time': True}
     nodes = []
+    if LaunchConfiguration('mock_sim').perform(context).lower() == 'true':
+        # Kinematic stand-in for Isaac Sim (tests only); it owns /clock.
+        nodes.append(Node(
+            package='musashi_sim_support', executable='mock_sim', name='mock_sim',
+            parameters=[{'teams': teams, 'robots_per_team': n,
+                         'field_length': 22.0 if field == 'msl' else 8.0,
+                         'field_width': 14.0 if field == 'msl' else 6.2}]))
     for team in teams:
         s = TEAM_SETTINGS[team]
         nodes.append(Node(
@@ -80,5 +87,7 @@ def generate_launch_description():
         DeclareLaunchArgument('fixed_role', default_value='0',
                               description='0 = dynamic roles; 1 = legacy (all Alpha)'),
         DeclareLaunchArgument('debug_print', default_value='false'),
+        DeclareLaunchArgument('mock_sim', default_value='false',
+                              description='true = run the kinematic stand-in instead of Isaac Sim'),
         OpaqueFunction(function=make_nodes),
     ])

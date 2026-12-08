@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 
 #include <rclcpp/create_timer.hpp>
 
@@ -232,6 +233,9 @@ void BehaviorNode::fill_world()
       t.state = s.state;
       t.role = s.role;
       t.haveBall = s.haveball;
+      for (size_t k = 0; k < s.orders.size() && k < static_cast<size_t>(MAX_ROBOT_NUM); ++k) {
+        t.orders[k] = s.orders[k];
+      }
       const mg::Pose2D tp = mg::map_to_team(
         mg::Pose2D{s.position.position.x, s.position.position.y, yaw_of(s.position.orientation)},
         dir);
@@ -317,6 +321,7 @@ void BehaviorNode::publish_outputs()
   s.state = data_.state;
   s.role = data_.role;
   s.haveball = data_.haveBall;
+  s.orders.assign(std::begin(data_.orders), std::end(data_.orders));
   s.ball.distance = static_cast<float>(data_.ball.distance);
   s.ball.angle = static_cast<float>(data_.ball.angle);
   s.goal.distance = static_cast<float>(data_.goal.distance);
