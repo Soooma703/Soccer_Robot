@@ -1,0 +1,17 @@
+# Field dimensions (Field KoGeiDai, active in legacy parameter.h). Load into any node with --params-file; keys match
+# musashi_geometry::FieldDims. length = legacy FIELD_HEIGHT (goal to goal).
+/**:
+  ros__parameters:
+    field:
+      preset: "lab"
+      line_width: 0.130
+      length: 8.0
+      width: 6.2
+      goal_width: 2.0
+      goal_depth: 1.0
+      goal_area_width: 3.0
+      goal_area_depth: 0.5
+      penalty_area_width: 4.3
+      penalty_area_depth: 1.5
+      center_radius: 1.0
+      corner_radius: 0.5

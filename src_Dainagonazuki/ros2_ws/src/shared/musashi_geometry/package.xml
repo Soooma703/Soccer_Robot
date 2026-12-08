@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>musashi_geometry</name>
+  <version>0.1.0</version>
+  <description>
+    Header-only 2D geometry and field definitions for Hibikino-Musashi.
+    Re-implements the math helpers of the legacy musashi.lib (muAngle, muLimit2PI, ...)
+    and the field constants of parameter.h, without any Windows dependency.
+  </description>
+  <maintainer email="noreply@example.com">Hibikino-Musashi</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
