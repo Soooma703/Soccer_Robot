@@ -34,7 +34,8 @@ TEST(Angles, DifferenceIsShortestAndNonNegative)
 TEST(Angles, BetweenAcrossWrap)
 {
   EXPECT_NEAR(mg::angle_between(0.2, 0.4), 0.3, kEps);
-  EXPECT_NEAR(mg::angle_between(M_PI - 0.1, -M_PI + 0.1), M_PI, kEps);
+  // Half-way across the wrap is the direction pi (+pi and -pi are the same).
+  EXPECT_NEAR(mg::angle_difference(mg::angle_between(M_PI - 0.1, -M_PI + 0.1), M_PI), 0.0, kEps);
 }
 
 TEST(Points, AngleToWithOffset)

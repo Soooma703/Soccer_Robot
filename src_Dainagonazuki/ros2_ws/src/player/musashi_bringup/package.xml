@@ -11,6 +11,8 @@
   <exec_depend>musashi_hardware</exec_depend>
   <exec_depend>musashi_vision</exec_depend>
   <exec_depend>musashi_behavior</exec_depend>
+  <exec_depend>musashi_geometry</exec_depend>
+  <exec_depend>musashi_sim_support</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

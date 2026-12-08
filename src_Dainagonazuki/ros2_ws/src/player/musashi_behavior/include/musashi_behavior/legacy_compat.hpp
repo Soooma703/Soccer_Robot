@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <functional>
 #include <random>
+#include <utility>
+#include <vector>
 
 #include "musashi_geometry/geometry.hpp"
 #include "musashi_geometry/field.hpp"
@@ -18,6 +20,11 @@ namespace musashi_behavior
 {
 
 using std::abs;  // legacy MSVC code calls abs() on doubles
+using std::swap;
+using std::vector;
+
+template<class T>
+inline T pow2(T v) {return v * v;}
 
 #ifndef DEG_TO_RAD
 #define DEG_TO_RAD (M_PI / 180.0)
@@ -41,6 +48,8 @@ public:
   MuPoint operator/(double v) const {return {x / v, y / v};}
   MuPoint & operator+=(const MuPoint & o) {x += o.x; y += o.y; return *this;}
   MuPoint & operator-=(const MuPoint & o) {x -= o.x; y -= o.y; return *this;}
+  MuPoint & operator*=(double v) {x *= v; y *= v; return *this;}
+  MuPoint & operator/=(double v) {x /= v; y /= v; return *this;}
 };
 
 class MuVector
@@ -58,6 +67,9 @@ public:
   MuVector & operator+=(const MuVector & o) {x += o.x; y += o.y; return *this;}
   MuVector & operator-=(const MuVector & o) {x -= o.x; y -= o.y; return *this;}
   MuVector & operator*=(double v) {x *= v; y *= v; return *this;}
+  MuVector & operator/=(double v) {x /= v; y /= v; return *this;}
+  MuVector operator+(double v) const {return {x + v, y + v};}
+  MuVector operator-(double v) const {return {x - v, y - v};}
 };
 
 class MuPolar
@@ -68,6 +80,10 @@ public:
   virtual ~MuPolar() = default;
   double distance{0.0};
   double angle{0.0};
+  MuPolar operator+(const MuPolar & o) const {return {distance + o.distance, angle + o.angle};}
+  MuPolar operator-(const MuPolar & o) const {return {distance - o.distance, angle - o.angle};}
+  MuPolar operator*(double v) const {return {distance * v, angle * v};}
+  MuPolar operator/(double v) const {return {distance / v, angle / v};}
 };
 
 inline musashi_geometry::Vec2 to_vec2(const MuVector & v) {return {v.x, v.y};}
@@ -132,6 +148,8 @@ inline double muRandRange(double lo, double hi)
 // Keyboard input does not exist on the robot side any more.
 inline int muKeyPush(int) {return 0;}
 inline int muKeyDown(int) {return 0;}
+// Wii remote rumble (operator feedback) has no counterpart.
+inline void WiiRumble(int) {}
 
 // --- time -------------------------------------------------------------------
 // muGetTickCount() returned milliseconds. behavior_node installs a clock that

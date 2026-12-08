@@ -953,13 +953,13 @@ int Behavior::moveto_subtarget(Data &data, double x, double y, double r, int fla
 	double rr = 0.5;
 	double ri = 0.5;
 	MuVector t = muVector(x, y);
-	MuVector or = muVector(data.position.x, data.position.y);
+	MuVector or_ = muVector(data.position.x, data.position.y);
 
 	for (int i = 0; i < MAX_OBSTACLE_NUM; i++) {
 		if (data.obstacles[i].distance > 0.0) {
 			MuVector oi = muVector(data.obstacles[i].position.x, data.obstacles[i].position.y);
-			a[i] = muDot(t - or, oi - or) / muNorm(t - or);
-			b[i] = muCross(t - or, oi - or) / muNorm(t - or);
+			a[i] = muDot(t - or_, oi - or_) / muNorm(t - or_);
+			b[i] = muCross(t - or_, oi - or_) / muNorm(t - or_);
 			//a[i] = data.obstacles[i].distance * cos(data.obstacles[i].angle);
 			//b[i] = data.obstacles[i].distance * sin(data.obstacles[i].angle);
 			//printf("a[%d] = %3.2f, b[%d] = %3.2f\n", i, a[i], i, b[i]);
@@ -991,7 +991,7 @@ int Behavior::moveto_subtarget(Data &data, double x, double y, double r, int fla
 		if (data.obstacles[i].distance > 0.0) {
 			double sign = (b_minus - b_plus > 0) ? 1.0 : -1.0;
 			MuVector oi = muVector(data.obstacles[i].position.x, data.obstacles[i].position.y);
-			alpha[i] = atan2(b[i], a[i]) + sign * asin((rr + ri) / muNorm(oi - or));
+			alpha[i] = atan2(b[i], a[i]) + sign * asin((rr + ri) / muNorm(oi - or_));
 		}
 	}
 
@@ -1007,13 +1007,13 @@ int Behavior::moveto_subtarget(Data &data, double x, double y, double r, int fla
 	}
 
 	MuVector oa = muVector(data.obstacles[j].position.x, data.obstacles[j].position.y);
-	MuVector tmp = (t - or);
-	tmp *= muNorm(oa - or);
-	tmp /= muNorm(t - or);
+	MuVector tmp = (t - or_);
+	tmp *= muNorm(oa - or_);
+	tmp /= muNorm(t - or_);
 
 	MuPoint s;
-	s.x = or.x + tmp.x * cos(alpha[j]) - tmp.y * sin(alpha[j]);
-	s.y = or.y + tmp.x * sin(alpha[j]) + tmp.y * cos(alpha[j]);
+	s.x = or_.x + tmp.x * cos(alpha[j]) - tmp.y * sin(alpha[j]);
+	s.y = or_.y + tmp.x * sin(alpha[j]) + tmp.y * cos(alpha[j]);
 
 	//printf("x =%3.2f, y =%3.2f, sx =%3.2f, sy =%3.2f\n", x, y, s.x, s.y); moeko
 	return moveto(data, s.x, s.y, 0.0, false);

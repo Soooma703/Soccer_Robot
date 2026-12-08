@@ -167,6 +167,71 @@ const int CalibBall = 40;
 const int CalibBallDistance = 41;
 }  // namespace Action
 
+// Debug state codes written to data.O_state (data.h).
+namespace OffenceState
+{
+	const int inplay_My                             = 1;
+	const int inplay_Nonill                         = 2;
+	const int inplay_Ill_Att                        = 3;
+	const int inplay_Ill_Def                        = 4;
+	const int inplay_Ill_Fie                        = 5;
+	const int inplay_O_D                            = 6;
+	const int inplay_Alpha                          = 7;
+	const int inplay_Beta                           = 8;
+	const int inplay_Gamma                          = 9;
+	const int inplay_Delta                          = 10;
+	const int offence_Beta                          = 11;
+	const int offence_Restart                       = 12;
+	const int offence_Pass                          = 13;
+	const int offence_DropBall                      = 14;
+	const int offence_NonBall                       = 15;
+	const int offence_HaveBall                      = 16;
+	const int offence_NonHaveBall                   = 17;
+	const int move_moveto                           = 18;
+	const int dribble_turn                          = 19;
+	const int dribble_gotogoal                      = 20;
+	const int dribble_case1                         = 21;
+	const int dribble_case2                         = 22;
+	const int dribble_case3                         = 23;
+	const int dribble_case4                         = 24;
+	const int dribble_case5                         = 25;
+	const int dribble_default                       = 26;
+	const int dribble_height1                       = 27;
+	const int dribble_height2                       = 28;
+	const int dribble_height3                       = 29;
+	const int dribble_height4                       = 30;
+	const int dribble_height5                       = 31;
+	const int dribble_height6                       = 32;
+	const int dribble_height7                       = 33;
+	const int dribble_shootcount                    = 34;
+	const int dribble_shoot                         = 35;
+	const int ballget_BallGet                       = 36;
+	const int defence_case0                         = 37;
+	const int defence_case1                         = 38;
+	const int defence_case2                         = 39;
+	const int defence_case3                         = 40;
+	const int defence_challenge_cover_NonMyarea_Opp = 41;
+	const int defence_challenge_cover_Myarea_Opp    = 42;
+	const int defence_func_gotoDFHomePos            = 43;
+	const int defence_challenge                     = 44;
+	const int defence_cover_defence                 = 45;
+	const int support_defence                       = 46;
+	const int support_NonBall                       = 47;
+	const int support_Ball                          = 48;
+	const int support_cover_for_Pass                = 49;
+	const int support_NearBall                      = 50;
+	const int support_BallGet                       = 51;
+	const int support_FarBall                       = 52;
+	const int move_moveto_forballget                = 53;
+	const int inplay_Opp                            = 54;
+	const int A                            = 55;
+	const int B = 56;
+	const int C = 57;
+	const int D = 58;
+	const int E = 59;
+	const int F = 60;
+}  // namespace OffenceState
+
 class Teammate : public Object
 {
 public:
