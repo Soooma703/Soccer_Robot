@@ -165,7 +165,7 @@ start_poses = [start_positions(team, dims['length'])[rid - 1] for team, rid, _ i
 def reset_kickoff():
     """Robots back to their start positions, ball to the centre spot, everything at rest."""
     tf0 = robot_view.get_transforms()
-    poses = np.array([[x, y, tf0[i, 2], 0, 0, math.sin(yaw / 2), math.cos(yaw / 2)]
+    poses = np.array([[x, y, Z0[0][i] if Z0[0] is not None else tf0[i, 2], 0, 0, math.sin(yaw / 2), math.cos(yaw / 2)]
                       for i, (x, y, yaw) in enumerate(start_poses)], np.float32)
     idx = np.arange(len(robots), dtype=np.int32)
     drv.cmd[:] = 0.0
@@ -235,10 +235,27 @@ def yaw_of(q):  # q = x y z w
 frame_dt = 1.0 / args.frame_rate
 order = {t: k for k, t in enumerate(['blue', 'magenta'])}
 perf = {'t0': time.perf_counter(), 'sim0': 0.0, 'frames': 0, 'ros': 0.0, 'update': 0.0}
+Z0 = [None]   # standing height of each robot, taken on the first frame
 while app.is_running():
     t_a = time.perf_counter()
 
     tf = robot_view.get_transforms()
+    if Z0[0] is None:
+        Z0[0] = tf[:, 2].copy()
+    # Safety net (roll/pitch/height are locked in fast_robot.py): a robot that is tilted
+    # more than 20 deg or lifted 5 cm is put back upright where it stands.
+    tilt = 1 - 2 * (tf[:, 3] ** 2 + tf[:, 4] ** 2)          # cos(tilt) from quat x, y
+    bad = np.where((tilt < math.cos(math.radians(20))) | (np.abs(tf[:, 2] - Z0[0]) > 0.05))[0]
+    if len(bad):
+        fix = tf[bad].copy()
+        for j, i in enumerate(bad):
+            yaw = yaw_of(tf[i, 3:7])
+            fix[j, 2] = Z0[0][i]
+            fix[j, 3:7] = (0, 0, math.sin(yaw / 2), math.cos(yaw / 2))
+        robot_view.set_transforms(fix, bad.astype(np.int32))
+        robot_view.set_velocities(np.zeros((len(bad), 6), np.float32), bad.astype(np.int32))
+        node.get_logger().warn(f'righted robots {[robots[i][0] + str(robots[i][1]) for i in bad]}')
+        tf = robot_view.get_transforms()
     btf = ball_view.get_transforms()[0]
     bvel = ball_view.get_velocities()[0]
     t = sim['t']

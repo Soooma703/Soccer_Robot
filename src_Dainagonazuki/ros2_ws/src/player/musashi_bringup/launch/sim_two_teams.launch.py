@@ -93,8 +93,8 @@ def generate_launch_description():
                               description='lab | japan2024 | msl'),
         # Legacy role.cpp as committed has #define ROLE 1: every field player is Alpha.
         # 0 runs the dynamic assignment branch, which the legacy build never compiled.
-        DeclareLaunchArgument('fixed_role', default_value='1',
-                              description='1 = legacy as committed (all Alpha); 0 = dynamic roles'),
+        DeclareLaunchArgument('fixed_role', default_value='0',
+                              description='0 = dynamic roles (default, user choice); 1 = legacy as committed (all Alpha)'),
         # Ball/robot detection range of the simulated camera. Legacy has no team ball
         # sharing, so a goalie that cannot see the ball walks to the home position.
         DeclareLaunchArgument('view_range', default_value='12.0'),

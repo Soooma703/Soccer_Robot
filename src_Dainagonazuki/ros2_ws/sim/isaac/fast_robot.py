@@ -66,6 +66,11 @@ def spawn(stage, path, asset_usd, x, y, yaw, body_material=None):
     mass.CreateDiagonalInertiaAttr(Gf.Vec3f(*INERTIA))
     rb = PhysxSchema.PhysxRigidBodyAPI.Apply(prim)
     rb.CreateMaxDepenetrationVelocityAttr(1.0)
+    # A soccer robot never tips over or climbs another robot: lock roll, pitch and
+    # height (PhysX lock flags: pos X=1 Y=2 Z=4, rot X=1 Y=2 Z=4). Without this,
+    # pile-ups tipped robots over and stacked them on each other.
+    rb.CreateLockedRotAxisAttr(1 | 2)
+    rb.CreateLockedPosAxisAttr(4)
 
     cols = path + '/collision'
     UsdGeom.Scope.Define(stage, cols)
