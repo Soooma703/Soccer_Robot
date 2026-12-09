@@ -35,6 +35,7 @@ def make_nodes(context):
     fixed_role = int(LaunchConfiguration('fixed_role').perform(context))
     view_range = float(LaunchConfiguration('view_range').perform(context))
     debug = LaunchConfiguration('debug_print').perform(context).lower() == 'true'
+    strategies = {t: LaunchConfiguration(f'{t}_strategy').perform(context) for t in TEAM_SETTINGS}
     field_yaml = os.path.join(
         get_package_share_directory('musashi_geometry'), 'config', f'field_{field}.yaml')
 
@@ -70,6 +71,7 @@ def make_nodes(context):
                     'attack_direction': s['attack_direction'],
                     'fixed_role': fixed_role,
                     'debug_print': debug,
+                    'strategy': strategies[team],
                 }],
                 remappings=[('team/mates', f'/{team}/team/mates')]))
             nodes.append(Node(
@@ -99,6 +101,10 @@ def generate_launch_description():
         # sharing, so a goalie that cannot see the ball walks to the home position.
         DeclareLaunchArgument('view_range', default_value='12.0'),
         DeclareLaunchArgument('debug_print', default_value='false'),
+        DeclareLaunchArgument('blue_strategy', default_value='v1',
+                              description='v1 = legacy (Ver1), v2 = Ver2 tactics'),
+        DeclareLaunchArgument('magenta_strategy', default_value='v1',
+                              description='v1 = legacy (Ver1), v2 = Ver2 tactics'),
         DeclareLaunchArgument('mock_sim', default_value='false',
                               description='true = run the kinematic stand-in instead of Isaac Sim'),
         OpaqueFunction(function=make_nodes),

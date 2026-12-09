@@ -167,6 +167,7 @@ int Behavior::main(Data &data)
 
 	// 行動選択
 	choice(data);
+	if (strategy_version() >= 2) v2SetPlayExit(data);
 
 #if INPLAY_PASS
 	// ロールが切り替わっている時、betaの行動範囲を選択
@@ -187,7 +188,9 @@ int Behavior::main(Data &data)
 #endif
 
 	// 行動実行
-	if (data.role == Role::Goalie) goalieRun(data);
+	// Ver2 tactics take over in play; set-plays keep the legacy code.
+	if (strategy_version() >= 2 && data.action == Action::InPlay) v2Run(data);
+	else if (data.role == Role::Goalie) goalieRun(data);
 	else                           run(data);
 
 	// 加速度・角加速度を計算

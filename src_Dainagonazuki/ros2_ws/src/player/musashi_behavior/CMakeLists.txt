@@ -17,7 +17,7 @@ find_package(musashi_geometry REQUIRED)
 
 # --- strategy core: the legacy behaviour code, ported (no ROS dependency) ---
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp)
-add_library(behavior_core STATIC ${CORE_SOURCES})
+add_library(behavior_core STATIC ${CORE_SOURCES} src/world_io.cpp)
 target_include_directories(behavior_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
@@ -35,7 +35,12 @@ target_link_libraries(behavior_node behavior_core)
 ament_target_dependencies(behavior_node
   rclcpp geometry_msgs nav_msgs sensor_msgs std_msgs musashi_player_msgs musashi_msgs)
 
-install(TARGETS behavior_node DESTINATION lib/${PROJECT_NAME})
+# --- headless match runner (no ROS): compares strategies fast ---
+add_executable(musashi_arena src/arena/arena.cpp)
+target_compile_options(musashi_arena PRIVATE -Wall -Wextra -O2)
+target_link_libraries(musashi_arena behavior_core)
+
+install(TARGETS behavior_node musashi_arena DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME} OPTIONAL)
 

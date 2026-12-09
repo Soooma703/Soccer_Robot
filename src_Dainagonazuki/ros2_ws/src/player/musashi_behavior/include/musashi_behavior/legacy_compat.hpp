@@ -200,6 +200,14 @@ inline int & fixed_role()
   return value;
 }
 
+// Strategy used in play: 1 = the legacy behaviour (Ver1), 2 = Ver2 tactics
+// (src/core/v2). Set-plays always run the legacy code. Set from the strategy parameter.
+inline int & strategy_version()
+{
+  static int value = 1;
+  return value;
+}
+
 // --- hardware.h -------------------------------------------------------------
 #define USE_BALLSENSOR 1
 #define KICKER_MIN_POWER (1)

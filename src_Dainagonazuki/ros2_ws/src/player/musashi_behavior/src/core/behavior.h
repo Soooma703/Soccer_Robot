@@ -2,6 +2,7 @@
 #define __HEADER_BEHAVIOR__
 
 #include "musashi_behavior/world_model.hpp"
+#include "./v2/v2_memory.h"
 
 #ifdef MUSASHI_BEHAVIOR_CORE
 // Legacy code prints every cycle; send it to a switchable sink instead.
@@ -354,6 +355,17 @@ private:
 	void goalieRun(Data &data);
 	void goalieInPlay(Data &data);
 	void goalieSetPlay(Data &data);
+
+	// ----- Ver2 tactics (src/core/v2) -----
+	V2Memory v2;
+	void v2Run(Data &data);                       // in play, field player or goalie
+	void v2SetPlayExit(Data &data);               // a restart is over once the ball moved
+	void v2FieldPlayer(Data &data, const V2World &w);
+	void v2Goalie(Data &data, const V2World &w);
+	void v2Attacker(Data &data, const V2World &w);
+	void v2GoTo(Data &data, const V2World &w, V2Vec target, double heading, double vmax,
+	            bool avoid_ball);
+	void v2Kick(Data &data, int power);
 
 	// リモート
 	void remote(Data &data);
