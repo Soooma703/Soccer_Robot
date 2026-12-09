@@ -30,6 +30,8 @@ ap.add_argument('--teams', default='blue,magenta')
 ap.add_argument('--hz', type=int, default=120)
 ap.add_argument('--frame-rate', type=float, default=40.0)
 ap.add_argument('--model', default='musashi_player_cad_rollers_merged')
+# which tactics each team runs, for the coloured marker on top of every robot
+ap.add_argument('--strategies', default='blue=v1,magenta=v2')
 args, _ = ap.parse_known_args()
 
 from isaacsim import SimulationApp  # noqa: E402
@@ -113,6 +115,29 @@ for team in teams:
 app.update()
 for _, _, p in robots:
     fast_robot.disable_asset_colliders(stage, p)
+
+# Markers on top of each robot (visual only, no collision), so Ver1 and Ver2 can
+# be told apart at a glance: a disc in the tactics version's colour, on a wider
+# ring in the team colour. The CAD body keeps its own look.
+VERSION_COLOURS = {'v1': Gf.Vec3f(1.0, 0.55, 0.0), 'v2': Gf.Vec3f(0.1, 0.85, 0.2)}   # orange, green
+TEAM_COLOURS = {'blue': Gf.Vec3f(0.1, 0.35, 1.0), 'magenta': Gf.Vec3f(0.95, 0.1, 0.75)}
+strategy_of = dict(kv.split('=') for kv in args.strategies.split(',') if '=' in kv)
+bbox = UsdGeom.BBoxCache(0, [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+for team, rid, p in robots:
+    rng = bbox.ComputeUntransformedBound(stage.GetPrimAtPath(p + '/visual')).ComputeAlignedRange()
+    top = rng.GetMax()[2] if not rng.IsEmpty() else 0.75
+    ring = UsdGeom.Cylinder.Define(stage, p + '/team_ring')
+    ring.CreateRadiusAttr(0.22)
+    ring.CreateHeightAttr(0.02)
+    ring.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, top + 0.01))
+    ring.CreateDisplayColorAttr([TEAM_COLOURS.get(team, Gf.Vec3f(0.5, 0.5, 0.5))])
+    disc = UsdGeom.Cylinder.Define(stage, p + '/version_disc')
+    disc.CreateRadiusAttr(0.15)
+    disc.CreateHeightAttr(0.03)
+    disc.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, top + 0.035))
+    disc.CreateDisplayColorAttr([VERSION_COLOURS.get(strategy_of.get(team, ''), Gf.Vec3f(0.8, 0.8, 0.8))])
+print('markers: ' + ', '.join(f'{t}={strategy_of.get(t, "?")}' for t in teams)
+      + '  (orange disc = Ver1, green disc = Ver2; ring = team colour)', flush=True)
 
 try:
     from isaacsim.core.utils.viewports import set_camera_view
