@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Discovery without multicast: every participant talks UDP on 127.0.0.1 and
+     looks for the others on the localhost ports of participant ids 0..63.
+     Used because multicast discovery does not work under WSL mirrored networking
+     here; WSL and Windows share localhost in that mode, so Isaac Sim on Windows
+     and the nodes in WSL find each other the same way. -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>udp_localhost</transport_id>
+      <type>UDPv4</type>
+      <maxInitialPeersRange>64</maxInitialPeersRange>
+      <interfaceWhiteList>
+        <address>127.0.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="localhost_peers" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>udp_localhost</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <builtin>
+        <metatrafficUnicastLocatorList>
+          <locator>
+            <udpv4><address>127.0.0.1</address></udpv4>
+          </locator>
+        </metatrafficUnicastLocatorList>
+        <initialPeersList>
+          <locator>
+            <udpv4><address>127.0.0.1</address></udpv4>
+          </locator>
+        </initialPeersList>
+      </builtin>
+      <defaultUnicastLocatorList>
+        <locator>
+          <udpv4><address>127.0.0.1</address></udpv4>
+        </locator>
+      </defaultUnicastLocatorList>
+      <participantID>-1</participantID>
+    </rtps>
+  </participant>
+</profiles>

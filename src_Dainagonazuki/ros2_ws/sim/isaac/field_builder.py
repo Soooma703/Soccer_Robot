@@ -13,9 +13,8 @@ from pxr import Gf, PhysxSchema, Sdf, UsdGeom, UsdPhysics, UsdShade, Vt
 FIELD_YAML = (pathlib.Path(__file__).resolve().parents[2] / 'src' / 'shared' / 'musashi_geometry'
               / 'config' / 'field_{}.yaml')
 
-GREEN = Gf.Vec3f(0.12, 0.42, 0.06)   # fallback; the carpet is textured from assets/turf.png
-TURF_PNG = pathlib.Path(__file__).resolve().parent / 'assets' / 'turf.png'
-TURF_TILE_M = 2.0                     # metres covered by one texture tile (make_turf_texture.py)
+GREEN = Gf.Vec3f(0.12, 0.42, 0.06)   # fallback; the carpet is textured from assets/turf_field.jpg
+TURF_PNG = pathlib.Path(__file__).resolve().parent / 'assets' / 'turf_field.jpg'   # whole carpet, no repeat (make_turf_texture.py)
 WHITE = Gf.Vec3f(0.95, 0.95, 0.95)
 LINE_Z = 0.001       # lines sit just above the carpet, visual only
 MARGIN = 1.5         # carpet beyond the outer lines (MSL keeps a safety zone around the field)
@@ -122,8 +121,7 @@ def _turf_plane(stage, path, lx, ly):
     mesh.CreateNormalsAttr([(0, 0, 1)] * 4)
     mesh.SetNormalsInterpolation(UsdGeom.Tokens.vertex)
     st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
-    u, v = lx / TURF_TILE_M, ly / TURF_TILE_M
-    st.Set(Vt.Vec2fArray([(0, 0), (u, 0), (u, v), (0, v)]))
+    st.Set(Vt.Vec2fArray([(0, 0), (1, 0), (1, 1), (0, 1)]))   # one image over the whole carpet
     mat = UsdShade.Material.Define(stage, path + '_mat')
     sh = UsdShade.Shader.Define(stage, path + '_mat/surface')
     sh.CreateIdAttr('UsdPreviewSurface')
@@ -136,8 +134,8 @@ def _turf_plane(stage, path, lx, ly):
     tex.CreateIdAttr('UsdUVTexture')
     tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(TURF_PNG.as_posix())
     tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
-    tex.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set('repeat')
-    tex.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set('repeat')
+    tex.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set('clamp')
+    tex.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set('clamp')
     tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(reader.ConnectableAPI(), 'result')
     tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3)
     sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(tex.ConnectableAPI(), 'rgb')

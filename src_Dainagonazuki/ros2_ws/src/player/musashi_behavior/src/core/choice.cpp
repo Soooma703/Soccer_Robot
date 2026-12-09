@@ -123,7 +123,14 @@ void Behavior::choice(Data &data)
 		}
 
 		// ロール更新
-		if (call) data.role = getInPlayRole(data);
+		// ROS 2 port: also re-evaluate once a second, so the player nearest the ball
+		// becomes Alpha even when nobody gains the ball (legacy: only on a change of holder).
+		static double last_role_call = 0.0;
+		if (muGetTickCount() - last_role_call > 1000.0) call = 1;
+		if (call) {
+			data.role = getInPlayRole(data);
+			last_role_call = muGetTickCount();
+		}
 		}
 		else {
 		    // リーダーからの指令

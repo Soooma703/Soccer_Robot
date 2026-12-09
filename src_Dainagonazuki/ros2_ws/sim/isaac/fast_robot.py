@@ -25,10 +25,7 @@ INERTIA = (0.37, 0.56, 0.58)         # base_link principal inertia, CAD (kg m^2)
 WHEEL_R = 0.0571
 WHEEL_SPHERES = [(0.111267, -0.19272), (0.111267, 0.19272), (-0.222534, 0.0)]
 
-EXTRA_SHAPES = [
-    ('box', (0.20, 0.105, 0.17), (0.106, 0.114, 0.084)),
-    ('box', (0.20, -0.105, 0.17), (0.106, 0.114, 0.084)),
-]
+EXTRA_SHAPES = []   # finger arms left out: they overlap the held-ball position; holding is ball_hold.py
 
 
 def _collider(stage, path, kind, xyz, size):

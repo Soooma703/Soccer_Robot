@@ -36,12 +36,17 @@ int Behavior::getInPlayRole(Data &data)
 	vector<int> distance_ball_all;
 	int flagBall = 0;
 
+	// Fix (ROS 2 port): the legacy test was teammates[i].distance < 0.0, i.e. the
+	// distance to the teammate itself, which is -1 for every empty slot (including
+	// our own), so this branch never ran and roles stayed fixed by robot id. The
+	// intent is "everyone can see the ball": check the ball distance of the players.
 	for (int i = 0; i < MAX_ROBOT_NUM; i++) {
-		if (data.teammates[i].distance < 0.0){
+		if (data.teammates[i].available && data.teammates[i].role != Role::Goalie &&
+		    data.teammates[i].ball.distance < 0.0){
 			flagBall++;
 		}
-		else{}
 	}
+	if (data.ball.distance < 0.0) flagBall++;
 
     if (flagBall == 0) {
         // データを作る

@@ -33,6 +33,7 @@ def make_nodes(context):
     n = int(LaunchConfiguration('robots_per_team').perform(context))
     field = LaunchConfiguration('field').perform(context)
     fixed_role = int(LaunchConfiguration('fixed_role').perform(context))
+    view_range = float(LaunchConfiguration('view_range').perform(context))
     debug = LaunchConfiguration('debug_print').perform(context).lower() == 'true'
     field_yaml = os.path.join(
         get_package_share_directory('musashi_geometry'), 'config', f'field_{field}.yaml')
@@ -46,6 +47,11 @@ def make_nodes(context):
             parameters=[{'teams': teams, 'robots_per_team': n,
                          'field_length': 22.0 if field == 'msl' else 8.0,
                          'field_width': 14.0 if field == 'msl' else 6.2}]))
+    else:
+        # Isaac Sim takes every robot's command in one message (/sim/cmd_all).
+        nodes.append(Node(
+            package='musashi_sim_support', executable='cmd_mux', name='cmd_mux',
+            parameters=[common, {'teams': teams, 'robots_per_team': n}]))
     for team in teams:
         s = TEAM_SETTINGS[team]
         nodes.append(Node(
@@ -74,6 +80,7 @@ def make_nodes(context):
                     'robot_id': rid,
                     'robots_per_team': n,
                     'team_order': ['blue', 'magenta'],
+                    'view_range': view_range,
                 }]))
     return nodes
 
@@ -84,8 +91,13 @@ def generate_launch_description():
         DeclareLaunchArgument('robots_per_team', default_value='5'),
         DeclareLaunchArgument('field', default_value='msl',
                               description='lab | japan2024 | msl'),
-        DeclareLaunchArgument('fixed_role', default_value='0',
-                              description='0 = dynamic roles; 1 = legacy (all Alpha)'),
+        # Legacy role.cpp as committed has #define ROLE 1: every field player is Alpha.
+        # 0 runs the dynamic assignment branch, which the legacy build never compiled.
+        DeclareLaunchArgument('fixed_role', default_value='1',
+                              description='1 = legacy as committed (all Alpha); 0 = dynamic roles'),
+        # Ball/robot detection range of the simulated camera. Legacy has no team ball
+        # sharing, so a goalie that cannot see the ball walks to the home position.
+        DeclareLaunchArgument('view_range', default_value='12.0'),
         DeclareLaunchArgument('debug_print', default_value='false'),
         DeclareLaunchArgument('mock_sim', default_value='false',
                               description='true = run the kinematic stand-in instead of Isaac Sim'),
