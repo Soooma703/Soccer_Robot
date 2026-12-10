@@ -15,6 +15,7 @@
 //    teammate's sighting, then its own memory.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 
@@ -28,8 +29,7 @@ namespace
 
 constexpr double kRobotR = 0.26;         // robot body radius [m]
 const double kVmax = MAX_VELOCITY;     // 2.0 m/s, same as Ver1
-constexpr double kOppSpeed = 1.8;        // assumed opponent speed for time estimates
-constexpr double kBallDecel = 0.6;       // rolling deceleration assumed for passes [m/s^2]
+const double kOppSpeed = 0.9 * MAX_VELOCITY;        // assumed opponent speed for time estimates
 constexpr double kPi = M_PI;
 // Tunables. Defaults are the tuned values; V2_<NAME> environment variables
 // override them for parameter sweeps in the arena.
@@ -59,6 +59,26 @@ double kKin = tun("V2_KIN", 0.0);              // 1 = arrival times with acceler
 double kPassPow = tun("V2_PASS_POW", 1.0);      // 1 = pick the kick power that is safest (proposal 2)
 double kSupport = tun("V2_SUPPORT", 0.0);       // 1 = control x pass x shot support spots (proposal 3)
 double kTriangle = tun("V2_TRIANGLE", 0.0);     // 1 = a second support spot in our possession (proposal 5)
+// 3D sim (Isaac) measurements, 2026-12-10: the ball slows at 0.32 m/s^2 rolling free
+// (the arena assumed 0.6), and the fingers stop a ball reliably only below ~2 m/s.
+double kBallDecel = tun("V2_BALL_DECEL", 0.3);   // rolling deceleration [m/s^2]
+double kArriveMax = tun("V2_ARRIVE_MAX", 3.0);   // fastest pass a mate can stop [m/s]
+// measured: a kick leaves at ~1.4 m/s per power step (1.2 at power 1, 7.1 at 5), not 2.0
+double kKickSpeed = tun("V2_KICK_SPEED", 1.4);
+double kTurnCost = tun("V2_TURN_COST", 1.0);     // 1 = count the turn before the kick
+double kFaceCone = tun("V2_FACE_CONE", 0.4);     // supporters prefer the holder's kicking cone
+double kTackle = tun("V2_TACKLE", 1.0);          // 1 = take a held ball head-on at its mouth
+double kQuickRestart = tun("V2_QUICK_RESTART", 1.0);  // 1 = play our restarts at once
+double kReceive = tun("V2_RECEIVE", 1.0);        // 1 = meet a pass on its line, facing it
+double kTm = tun("V2_TM", 1.0);                  // 1 = time-margin tactics (seconds to spare)
+double kTmLat = tun("V2_TM_LAT", 0.17);          // our latency, counted in their favour [s]
+double kTmPosErr = tun("V2_TM_POSERR", 0.1);     // position error, in their favour [m]
+double kTmSafe = tun("V2_TM_SAFE", 1.2);         // carrier keeps the ball with this much time [s]
+double kTmPass = tun("V2_TM_PASS", 0.15);        // a pass needs this much to spare [s]
+double kKickSettle = tun("V2_KICK_SETTLE", 0.0); // hold the ball this long before kicking [s]
+double kKickGate = tun("V2_KICK_GATE", 1.0);     // 1 = never fire into the kicker's recharge time
+double kRelease = tun("V2_RELEASE", 1.5);        // pass when an opponent will reach me within [s]
+double kPredict = tun("V2_PREDICT", 1.0);        // 1 = opponents' motion in the pass lane check
 double kHandicap = tun("V2_HANDICAP", 0.0);     // 0..1 playing-with-people mode, set by the operator
 double kAdapt = tun("V2_ADAPT", 0.0);           // 1 = ease off by itself when ahead on goals
 double g_soft = 0.0;                            // handicap in effect this cycle
@@ -89,6 +109,23 @@ void v2_reload_tunables()
   kPassPow = tun("V2_PASS_POW", 1.0);
   kSupport = tun("V2_SUPPORT", 0.0);
   kTriangle = tun("V2_TRIANGLE", 0.0);
+  kBallDecel = tun("V2_BALL_DECEL", 0.3);
+  kArriveMax = tun("V2_ARRIVE_MAX", 3.0);
+  kKickSpeed = tun("V2_KICK_SPEED", 1.4);
+  kTurnCost = tun("V2_TURN_COST", 1.0);
+  kFaceCone = tun("V2_FACE_CONE", 0.4);
+  kTackle = tun("V2_TACKLE", 1.0);
+  kQuickRestart = tun("V2_QUICK_RESTART", 1.0);
+  kReceive = tun("V2_RECEIVE", 1.0);
+  kTm = tun("V2_TM", 1.0);
+  kTmLat = tun("V2_TM_LAT", 0.17);
+  kTmPosErr = tun("V2_TM_POSERR", 0.1);
+  kTmSafe = tun("V2_TM_SAFE", 1.2);
+  kTmPass = tun("V2_TM_PASS", 0.15);
+  kKickSettle = tun("V2_KICK_SETTLE", 0.0);
+  kKickGate = tun("V2_KICK_GATE", 1.0);
+  kRelease = tun("V2_RELEASE", 1.5);
+  kPredict = tun("V2_PREDICT", 1.0);
   kHandicap = tun("V2_HANDICAP", 0.0);
   kAdapt = tun("V2_ADAPT", 0.0);
   kKeepDecay = tun("V2_KEEP_DECAY", 0.85);
@@ -258,13 +295,22 @@ double pass_margin(const V2World & w, const V2Vec & from, const V2Vec & to, doub
   // kick scatter: a longer pass drifts sideways more, so opponents get closer
   const double drift = 0.07 * len;
   double margin = 10.0;
-  for (const auto & o : w.opps) {
+  for (size_t k = 0; k < w.opps.size(); ++k) {
+    const V2Vec & o = w.opps[k];
     double t = 0.0;
     const double d = seg_dist(o, from, to, &t);
+    // a body already on the line near the kicker: the ball hits it at once
+    if (d < kRobotR + 0.11 + 0.03 && t * len < 1.5) {return -5.0;}
     const double along = len * t;
     const double disc = std::max(0.0, v0 * v0 - 2.0 * kBallDecel * along);
     const double tb = (v0 - std::sqrt(disc)) / kBallDecel;
-    const double reach = std::max(0.0, d - kRobotR - 0.11 - drift * t);
+    double reach = std::max(0.0, d - kRobotR - 0.11 - drift * t);
+    if (kPredict > 0.5 && k < w.opp_vel.size()) {
+      // where it will be when the ball passes, if it keeps going (for half the time)
+      const V2Vec ahead = o + w.opp_vel[k] * (0.5 * tb);
+      double t2 = 0.0;
+      reach = std::min(reach, std::max(0.0, seg_dist(ahead, from, to, &t2) - kRobotR - 0.11 - drift * t2));
+    }
     // pessimistic on purpose: we do not see how opponents move, so assume they
     // are already running at full speed and react at once
     const double to_ = reach / kOppSpeed + 0.2;
@@ -282,10 +328,10 @@ double best_pass(const V2World & w, const V2Vec & from, const V2Vec & to, int * 
   double best = -10.0;
   int best_p = 1;
   for (int pw = 1; pw <= 5; ++pw) {
-    const double v0 = 2.0 * pw;
+    const double v0 = kKickSpeed * pw;
     const double v_end2 = v0 * v0 - 2.0 * kBallDecel * len;
     if (v_end2 < 0.25) {continue;}                // stops short
-    if (std::sqrt(v_end2) > 3.6) {continue;}      // too hard to control
+    if (std::sqrt(v_end2) > kArriveMax) {continue;}   // too hard to stop
     const double m = pass_margin(w, from, to, v0);
     if (m > best) {best = m; best_p = pw;}
   }
@@ -325,7 +371,7 @@ double sigmoid(double x) {return 1.0 / (1.0 + std::exp(-x));}
 int pass_power(double dist)
 {
   const double v0 = std::sqrt(kPassArrive * kPassArrive + 2.0 * kBallDecel * dist);
-  return static_cast<int>(clampd(std::round(v0 / 2.0), 1.0, 5.0));   // sim: 2 m/s per step
+  return static_cast<int>(clampd(std::round(v0 / kKickSpeed), 1.0, 5.0));
 }
 
 // ---------------------------------------------------------------- roles
@@ -371,11 +417,129 @@ V2Vec mark_point(const V2World & w, const V2Vec & o)
 
 enum Phase {Ours, Loose, Theirs};
 
+// ---------------------------------------------------------------- time margin
+// "Seconds to spare" (V2_TM): every decision compares when we can be somewhere with
+// when they can. Opponents are moved ahead by their velocity over our latency, and
+// latency and position error count in their favour, so more delay simply makes the
+// whole team more careful.
+double opp_time(const V2World & w, const V2Vec & p)
+{
+  double t = 9.0;
+  for (size_t k = 0; k < w.opps.size(); ++k) {
+    const V2Vec v = k < w.opp_vel.size() ? w.opp_vel[k] : V2Vec();
+    const V2Vec o = w.opps[k] + v * kTmLat;
+    const double d = std::max(0.0, v2dist(o, p) - kRobotR - 0.11 - kTmPosErr);
+    // already heading there: no time to react or turn
+    const double react = v2dot(v, (p - o).unit()) > 0.5 ? 0.0 : 0.15;
+    t = std::min(t, d / kOppSpeed + react - kTmLat);
+  }
+  return std::max(0.0, t);
+}
+
+// our quickest player, leaving out the one at `skip` (the ball carrier)
+double mate_time(const V2World & w, const V2Vec & p, const V2Vec & skip)
+{
+  double t = 9.0;
+  for (const auto & q : w.field) {
+    if (v2dist(q.p, skip) < 0.3) {continue;}
+    const double turn = std::fabs(angdiff((p - q.p).angle(), q.heading));
+    t = std::min(t, v2dist(q.p, p) / kVmax + 0.1 + 0.15 * turn);
+  }
+  return t;
+}
+
+double roll_time(double v0, double len)
+{
+  const double disc = v0 * v0 - 2.0 * kBallDecel * len;
+  if (disc <= 0.0) {return 99.0;}
+  return (v0 - std::sqrt(disc)) / kBallDecel;
+}
+
+struct TmPass
+{
+  bool ok{false};
+  V2Vec pt;
+  int power{1};
+  double margin{-9.0};
+  double value{-9.0};
+};
+
+// The pass with the most seconds to spare: the lane (opponents vs ball, during the
+// turn and the roll) and the reception (opponents vs ball and receiver at the spot).
+TmPass tm_best_pass(const V2World & w, double heading)
+{
+  TmPass best;
+  const V2Vec goal = opp_goal(w);
+  for (const auto & m : w.field) {
+    if (m.me) {continue;}
+    const V2Vec fwd = (goal - m.p).unit();
+    const V2Vec cand[6] = {m.p, m.p + fwd * 0.8, m.p + fwd * 1.6,
+      m.p + v2polar(0.8, fwd.angle() + 0.9), m.p + v2polar(0.8, fwd.angle() - 0.9), m.p - fwd * 0.6};
+    for (const auto & c : cand) {
+      const V2Vec pt = in_field(w, c, -0.5);
+      const double len = v2dist(w.me, pt);
+      if (len < 1.2 || len > 10.0) {continue;}
+      const double turn = std::fabs(angdiff((pt - w.me).angle(), heading));
+      const double turn_t = turn / 2.25 + 0.1;
+      for (int pw = 1; pw <= 5; ++pw) {
+        const double v0 = kKickSpeed * pw;
+        const double v_end2 = v0 * v0 - 2.0 * kBallDecel * len;
+        if (v_end2 < 0.25 || std::sqrt(v_end2) > kArriveMax) {continue;}
+        const double tb = turn_t + roll_time(v0, len);
+        const double lane = pass_margin(w, w.me, pt, v0) - turn_t;
+        const double recv = opp_time(w, pt) - std::max(tb, mate_time(w, pt, w.me));
+        const double margin = std::min(lane, recv);
+        const double value = 0.5 * clampd(margin, -1.0, 1.5) + 0.03 * (pt.x - w.me.x) +
+          0.6 * eval_shot(w, pt).prob - 0.05 * turn_t;
+        if (margin > kTmPass && value > best.value) {
+          best.ok = true; best.pt = pt; best.power = pw; best.margin = margin; best.value = value;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// Where an opponent's pass has the most time to spare: stand on that lane, near the
+// receiver, so the holder has fewer options and less time.
+std::vector<V2Vec> tm_block_points(const V2World & w)
+{
+  std::vector<V2Vec> out;
+  if (w.opps.empty()) {return out;}
+  size_t h = 0;
+  for (size_t i = 1; i < w.opps.size(); ++i) {
+    if (v2dist(w.opps[i], w.ball) < v2dist(w.opps[h], w.ball)) {h = i;}
+  }
+  std::vector<std::pair<double, V2Vec>> lanes;
+  for (size_t i = 0; i < w.opps.size(); ++i) {
+    if (i == h) {continue;}
+    const V2Vec r = w.opps[i];
+    const double len = v2dist(w.ball, r);
+    if (len < 1.0 || len > 10.0) {continue;}
+    // our quickest time to the middle of the lane, minus the ball's time there
+    const V2Vec mid = w.ball + (r - w.ball) * 0.6;
+    double ours = 9.0;
+    for (const auto & q : w.field) {ours = std::min(ours, v2dist(q.p, mid) / kVmax + 0.1);}
+    const double spare = ours - (0.6 * len) / 4.0;
+    // their lanes towards our goal matter more
+    const double danger = 0.15 * (w.ball.x - r.x);
+    lanes.push_back({spare + danger, r + (w.ball - r).unit() * std::min(1.2, 0.4 * len)});
+  }
+  std::sort(lanes.begin(), lanes.end(),
+    [](const std::pair<double, V2Vec> & a, const std::pair<double, V2Vec> & b) {return a.first > b.first;});
+  for (const auto & l : lanes) {out.push_back(l.second);}
+  return out;
+}
+
 V2Vec support_spot(const V2World & w, const V2Memory & m, const V2Vec & avoid_from,
   const V2Vec * avoid2 = nullptr)
 {
   double best = -1e9;
   V2Vec best_p(w.ball.x - 2.0, 0.0);
+  // where the ball holder faces: in 3D it cannot turn with an opponent on it, so
+  // a supporter is only useful inside the cone it can kick into without turning
+  V2Vec face = (V2Vec(w.L / 2.0, 0.0) - w.ball).unit();
+  for (const auto & q : w.field) {if (q.haveBall) {face = v2polar(1.0, q.heading);}}
   for (double dx = -1.0; dx <= 6.01; dx += 0.5) {
     for (double y = -w.W / 2.0 + 1.0; y <= w.W / 2.0 - 0.99; y += 0.5) {
       V2Vec p(w.ball.x + dx, y);
@@ -409,12 +573,49 @@ V2Vec support_spot(const V2World & w, const V2Memory & m, const V2Vec & avoid_fr
         const double open = clampd(nearest_opp(w, p), 0.0, 3.0);
         const double shot = eval_shot(w, p).prob;
         s = 1.2 * shot + 0.6 * lane + 0.3 * open - 0.15 * std::fabs(d - 4.0) + 0.05 * dx;
+        if (kTm > 0.5) {
+          // seconds to spare for a ball played here now: the lane and the reception
+          const double tb = roll_time(std::min(kKickSpeed * 5.0, std::sqrt(4.0 + 2.0 * kBallDecel * d)), d) + 0.3;
+          const double recv = clampd(opp_time(w, p) - tb, -1.0, 1.5);
+          s = 1.0 * shot + 0.6 * lane + 0.6 * recv - 0.1 * std::fabs(d - 4.0) + 0.04 * dx;
+        }
+        if (kFaceCone > 0.0) {s += kFaceCone * clampd((v2dot((p - w.ball).unit(), face) - 0.75) / 0.25, -1.0, 1.0);}
       }
       if (m.support_valid && v2dist(p, m.support) < 0.8) {s += kSupport > 0.5 ? 0.02 : 0.25;}   // hysteresis
       if (s > best) {best = s; best_p = p;}
     }
   }
   return best_p;
+}
+
+// A clearance that does not hit the robot pressing on us: the open direction
+// closest to `want` within 80 deg of where we face (turning is slow under pressure).
+double free_dir(const V2World & w, double want)
+{
+  double best_s = -1e9, best = want;
+  for (int k = -8; k <= 8; ++k) {
+    const double a = w.heading + k * 10.0 * kPi / 180.0;
+    const V2Vec end = w.me + v2polar(2.5, a);
+    double clear = 2.5;
+    for (const auto & o : w.opps) {clear = std::min(clear, seg_dist(o, w.me, end));}
+    if (std::fabs(end.y) > w.W / 2.0 + 0.5) {clear -= 1.0;}
+    const double s = clear - 0.3 * std::fabs(angdiff(a, want)) - 0.2 * std::fabs(angdiff(a, w.heading));
+    if (s > best_s) {best_s = s; best = a;}
+  }
+  return best;
+}
+
+// playing with people: shots get softer and less exact, so a human keeper has a chance
+int shot_power()
+{
+  return std::max(1, static_cast<int>(std::lround(KICKER_MAX_POWER * (1.0 - 0.35 * g_soft))));
+}
+
+double soft_aim(double aim)
+{
+  if (g_soft <= 0.0) {return aim;}
+  const double u = (std::rand() / static_cast<double>(RAND_MAX)) * 2.0 - 1.0;
+  return aim + u * g_soft * 6.0 * kPi / 180.0;
 }
 
 }  // namespace
@@ -457,7 +658,7 @@ void Behavior::v2GoTo(Data & data, const V2World & w, V2Vec target, double headi
   if (v.norm() > vmax) {v = v.unit() * vmax;}
   const V2Vec vb = V2Vec(std::cos(-w.heading) * v.x - std::sin(-w.heading) * v.y,
     std::sin(-w.heading) * v.x + std::cos(-w.heading) * v.y);
-  const double omega_cap = w.have_ball ? 2.5 : MAX_OMEGA;
+  const double omega_cap = w.have_ball ? 3.75 : MAX_OMEGA;   // with the ball: 1.5x of 2.5
   const double omega = clampd(4.0 * angdiff(heading, w.heading), -omega_cap, omega_cap);
   move(vb.norm(), vb.angle(), omega);
   data.moveto_position.x = target.x;
@@ -517,7 +718,12 @@ void Behavior::v2SetPlayExit(Data & data)
     v2.setplay_ball = b;
   }
   const bool moved = v2.setplay_ball_valid && seen && v2dist(b, v2.setplay_ball) > 0.5;
-  if (moved || now - v2.setplay_start > 10000.0) {
+  // our own restart: play it at once with the normal tactics (the legacy routine
+  // spent seconds lining up, and the opponents were on the ball before our kick)
+  const bool ours = kQuickRestart > 0.5 && (data.action == Action::Run::MyKickOff ||
+    data.action == Action::Run::MyFreeKick || data.action == Action::Run::MyThrowIn ||
+    data.action == Action::Run::MyGoalKick || data.action == Action::Run::MyCornerKick);
+  if (ours || moved || now - v2.setplay_start > 10000.0) {
     data.action = Action::InPlay;
     data.state = State::Init;
     v2.setplay_action = -1;
@@ -527,7 +733,13 @@ void Behavior::v2SetPlayExit(Data & data)
 // ================================================================= main
 void Behavior::v2Run(Data & data)
 {
-  g_soft = clampd(kHandicap + (kAdapt > 0.5 ? 0.3 * std::max(0, v2.goal_diff - 1) : 0.0), 0.0, 1.0);
+  // kAdapt 1: ease off once two goals ahead. kAdapt 2: aim for a close game, easing off
+  // when ahead and playing harder again when behind (0.25 per goal of difference).
+  if (kAdapt > 1.5) {
+    g_soft = clampd(kHandicap + 0.25 * v2.goal_diff, 0.0, 1.0);
+  } else {
+    g_soft = clampd(kHandicap + (kAdapt > 0.5 ? 0.3 * std::max(0, v2.goal_diff - 1) : 0.0), 0.0, 1.0);
+  }
   V2World w;
   w.now = muGetTickCount();
   w.my_id = data.id;
@@ -616,6 +828,30 @@ void Behavior::v2Run(Data & data)
     for (const auto & m : w.mates_all) {mate = mate || v2dist(m, p) < 0.3;}
     if (!mate) {w.opps.push_back(p);}
   }
+  // opponent velocities: match each to the nearest one last cycle, smooth
+  {
+    const double dt = (w.now - v2.prev_opps_t) / 1000.0;
+    for (const auto & o : w.opps) {
+      V2Vec v;
+      if (dt > 0.01 && dt < 0.3) {
+        double best = 0.5;
+        for (size_t j = 0; j < v2.prev_opps.size(); ++j) {
+          const double d = v2dist(o, v2.prev_opps[j]);
+          if (d < best) {
+            best = d;
+            const V2Vec raw = (o - v2.prev_opps[j]) * (1.0 / dt);
+            const V2Vec pv = j < v2.prev_opp_vel.size() ? v2.prev_opp_vel[j] : V2Vec();
+            v = pv * 0.6 + raw * 0.4;
+          }
+        }
+      }
+      if (v.norm() > 3.0) {v = v.unit() * 3.0;}
+      w.opp_vel.push_back(v);
+    }
+    v2.prev_opps = w.opps;
+    v2.prev_opp_vel = w.opp_vel;
+    v2.prev_opps_t = w.now;
+  }
 
   hardware.finger = FINGER_CLOSE;
   if (!w.have_ball) {v2.holding = false;}
@@ -674,6 +910,7 @@ void Behavior::v2FieldPlayer(Data & data, const V2World & w)
   slot_roles.resize(std::min(slot_roles.size(), others.size()));
 
   const auto dl = dangers(w);
+  const auto blocks = (kTm > 0.5 && phase != Ours) ? tm_block_points(w) : std::vector<V2Vec>();
   const V2Vec attacker_pos = att >= 0 ? w.field[att].p : w.ball;
   auto slot_target = [&](int role) -> V2Vec {
       const double dist_goal = v2dist(w.ball, own_goal(w));
@@ -688,7 +925,7 @@ void Behavior::v2FieldPlayer(Data & data, const V2World & w)
           }
         case V2Role::Marker:
           if (phase == Ours) {
-            if (kTriangle > 0.5 && w.ball.x > -2.0) {
+            if ((kTriangle > 0.5 || kTm > 0.5) && w.ball.x > -2.0) {
               // Proposal 5: a second pass option at another angle, so the ball
               // carrier always has two (a triangle)
               const V2Vec first = support_spot(w, v2, attacker_pos);
@@ -696,12 +933,14 @@ void Behavior::v2FieldPlayer(Data & data, const V2World & w)
             }
             return out_of_own_penalty(w, V2Vec(std::min(w.ball.x - 7.0, -3.0), -0.25 * w.ball.y), 0.8);
           } else {
+            if (blocks.size() >= 2) {return out_of_own_penalty(w, blocks[1]);}
             const size_t k = (phase == Theirs && dl.size() >= 2) ? 1 : 0;
             if (dl.size() > k) {return out_of_own_penalty(w, mark_point(w, dl[k].p));}
             return out_of_own_penalty(w, V2Vec(-w.L / 2.0 + w.pa_d + 1.5, w.ball.y > 0 ? -1.5 : 1.5));
           }
         default:  // Supporter
           if (phase == Ours) {return support_spot(w, v2, attacker_pos);}
+          if (!blocks.empty()) {return out_of_own_penalty(w, blocks[0]);}
           if (phase == Theirs && !dl.empty()) {return out_of_own_penalty(w, mark_point(w, dl[0].p));}
           {
             const V2Vec back = (own_goal(w) - w.ball).unit();
@@ -765,6 +1004,44 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     const double d = rel.norm();
     const V2Vec D = (goal - bp).unit();
     const bool contested = nearest_opp(w, bp) < 0.7;
+    if (kReceive > 0.5 && w.ball_vel.norm() > 1.0 && v2dot(w.ball_vel, w.me - w.ball) > 0.0) {
+      // the ball is coming at me (a pass): step onto its line and face it, so it
+      // rolls straight into the mouth; chasing it sideways makes it bounce off
+      const V2Vec vh = w.ball_vel.unit();
+      const double along = v2dot(w.me - w.ball, vh);
+      const V2Vec c = w.ball + vh * std::max(0.3, along);
+      if (v2dist(c, w.me) < 1.5) {
+        v2GoTo(data, w, c + vh * 0.285, (vh * -1.0).angle(), kVmax, false);
+        return;
+      }
+    }
+    if (kTackle > 0.5 && w.ball_vel.norm() < 1.5) {
+      // an opponent has the ball in its mouth: only the front of its mouth is open,
+      // so go there and meet the ball head-on (from the side its body is in the way)
+      int holder = -1;
+      double hd = 0.45;
+      for (size_t k = 0; k < w.opps.size(); ++k) {
+        const double dk = v2dist(w.opps[k], w.ball);
+        if (dk < hd) {hd = dk; holder = static_cast<int>(k);}
+      }
+      if (holder >= 0) {
+        const V2Vec o = w.opps[holder];
+        const V2Vec ov = holder < static_cast<int>(w.opp_vel.size()) ? w.opp_vel[holder] : V2Vec();
+        const V2Vec u = (w.ball - o).unit();                  // its mouth direction
+        const V2Vec ball_ahead = w.ball + ov * 0.3;
+        const V2Vec front = ball_ahead + u * 0.30;            // my centre, facing the ball
+        const V2Vec rel_me = w.me - w.ball;
+        if (v2dot(rel_me.unit(), u) < 0.5 && rel_me.norm() > 0.4) {
+          // not in front yet: come round the side away from its body
+          const double side = (u.x * rel_me.y - u.y * rel_me.x) > 0 ? 1.0 : -1.0;
+          const V2Vec way = ball_ahead + u * 0.75 + u.perp() * (side * 0.55);
+          v2GoTo(data, w, way, (w.ball - w.me).angle(), kVmax, true);
+        } else {
+          v2GoTo(data, w, front, (w.ball - w.me).angle(), kVmax, false);
+        }
+        return;
+      }
+    }
     const bool behind = v2dot(rel.unit(), D) > std::cos(55.0 * kPi / 180.0);
     if (contested && g_soft > 0.3 && nearest_opp(w, bp) < 0.45) {
       // playing with people: close the way to our goal and wait, do not barge in
@@ -802,14 +1079,21 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     // heading by the time the command acts (we are still turning)
     const double err = angdiff(v2.aim_heading, w.heading + data.odometry.omega * kLatency);
     const double since = (w.now - v2.kick_since) / 1000.0;
-    if (std::fabs(err) < v2.aim_tol || (since > 1.5 && std::fabs(err) < 3.0 * v2.aim_tol)) {
+    // the sim/robot kicks only a ball sitting in the mouth, and a kicker fired for
+    // nothing cannot fire again for KICKER_WAIT_TIME: wait for a settled ball and a
+    // charged kicker instead of wasting the kick
+    const bool settled = held_s >= kKickSettle;
+    const bool charged = kKickGate < 0.5 || w.now - v2.kicked_at > KICKER_WAIT_TIME + 100.0;
+    if ((std::fabs(err) < v2.aim_tol || (since > 1.5 && std::fabs(err) < 3.0 * v2.aim_tol)) &&
+      settled && charged)
+    {
       v2Kick(data, v2.kick_power);
       stop();
       return;
     }
     if (since > 2.0) {v2.kick_mode = 0;}  // could not turn in time: decide again
     else {
-      const double omega = clampd(4.0 * err, -2.5, 2.5);
+      const double omega = clampd(4.0 * err, -3.75, 3.75);
       move(0.15, 0.0, omega);
       return;
     }
@@ -820,9 +1104,23 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
   const double d_goal = v2dist(w.me, goal);
   double press = 99.0;
   for (const auto & o : w.opps) {press = std::min(press, v2dist(o, w.me));}
+  // when will an opponent be on me? (its distance over its closing speed, or over
+  // its top speed if it is already close)
+  double threat = 99.0;
+  for (size_t k = 0; k < w.opps.size(); ++k) {
+    const V2Vec rel = w.me - w.opps[k];
+    const double gap = std::max(0.0, rel.norm() - 2.0 * kRobotR - 0.15);
+    const double closing = k < w.opp_vel.size() ? v2dot(w.opp_vel[k], rel.unit()) : 0.0;
+    const double tt = gap / std::max(0.3, closing);
+    threat = std::min(threat, std::min(tt, gap / kOppSpeed + 0.6));
+  }
+  const bool under_threat = kRelease > 0.0 && threat < kRelease;
+  const TmPass tm_pass = kTm > 0.5 ? tm_best_pass(w, w.heading) : TmPass();
 
   int pass_to = -1;
   double pass_val = -1e9;
+  int dbg_cands = 0;
+  double dbg_margin = -9.0;
   V2Vec pass_pt;
   int pass_pw = 1;
   for (size_t i = 0; i < w.field.size(); ++i) {
@@ -837,10 +1135,17 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
       const V2Vec pt = in_field(w, m.p + fwd * (0.8 * k), -0.5);
       int pw = pass_power(v2dist(w.me, pt));
       const double margin = kPassPow > 0.5 ? best_pass(w, w.me, pt, &pw) : pass_margin(w, w.me, pt);
+      // the kick waits for the turn: a pass behind me costs time the pressing
+      // opponent uses (in 3D a robot glued to the holder makes turning slow)
+      const double turn = std::fabs(angdiff((pt - w.me).angle(), w.heading));
+      const double turn_t = kTurnCost > 0.5 ? turn / 2.25 + 0.1 : 0.0;
+      if (kTurnCost > 0.5 && turn_t > std::max(0.5, threat + 0.3)) {continue;}
+      ++dbg_cands;
+      dbg_margin = std::max(dbg_margin, margin);
       if (margin < 0.15) {continue;}
       const double open = clampd(nearest_opp(w, pt), 0.0, 3.0);
       const double val = 0.7 * eval_shot(w, pt).prob + 0.12 * (pt.x - w.me.x) / 3.0 +
-        0.1 * open / 3.0 + 0.1 * clampd(margin, 0.0, 1.0) + kPassBias + 0.3 * g_soft;
+        0.1 * open / 3.0 + 0.1 * clampd(margin, 0.0, 1.0) + kPassBias + 0.3 * g_soft - 0.1 * turn_t;
       if (val > pass_val) {pass_val = val; pass_to = static_cast<int>(i); pass_pt = pt; pass_pw = pw;}
     }
   }
@@ -890,23 +1195,41 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     const bool rule_shot = shot.prob > kShootProb || (d_goal < 6.0 && shot.gap > 4.0 * kPi / 180.0);
     const bool take_shot = kDecide > 1.5 ? rule_shot : (v_shot >= v_pass && v_shot >= v_keep);
     if (take_shot) {
-      commit(1, shot.aim, std::max(0.03, shot.gap / 4.0), KICKER_MAX_POWER);
+      commit(1, soft_aim(shot.aim), std::max(0.03, shot.gap / 4.0), shot_power());
     } else if (pv_to >= 0 && v_pass >= v_keep) {
       commit(2, (pv_pt - w.me).angle(), 0.06, pass_power(v2dist(w.me, pv_pt)));
     } else if (must_release) {
       // nothing good: clear it away from our goal, towards the side with room
-      commit(3, (goal - w.me).angle(), 0.15, KICKER_MAX_POWER);
+      commit(3, free_dir(w, (goal - w.me).angle()), 0.15, KICKER_MAX_POWER);
     }
   } else if (shot.prob > kShootProb || (d_goal < 6.0 && shot.gap > 4.0 * kPi / 180.0)) {
-    commit(1, shot.aim, std::max(0.03, shot.gap / 4.0), KICKER_MAX_POWER);
-  } else if (pass_to >= 0 && (pass_val > 0.45 + shot.prob || press < 1.0 || must_release)) {
-    commit(2, (pass_pt - w.me).angle(), 0.06, pass_pw);
+    commit(1, soft_aim(shot.aim), std::max(0.03, shot.gap / 4.0), shot_power());
+  } else if (kTm > 0.5 && std::min(threat, opp_time(w, w.me)) < kTmSafe && tm_pass.ok) {
+    // little time left on the ball: pass before they arrive, to the most time to spare
+    const double tol = clampd(std::atan2(0.35, v2dist(w.me, tm_pass.pt)), 0.06, 0.25);
+    commit(2, (tm_pass.pt - w.me).angle(), tol, tm_pass.power);
+  } else if (pass_to >= 0 && (pass_val > 0.45 + shot.prob || press < 1.0 || under_threat || must_release)) {
+    // aim as exactly as the receiver needs (0.35 m at its end), not tighter
+    const double tol = kTurnCost > 0.5 ? clampd(std::atan2(0.35, v2dist(w.me, pass_pt)), 0.06, 0.25) : 0.06;
+    commit(2, (pass_pt - w.me).angle(), tol, pass_pw);
   } else if (must_release) {
-    if (shot.prob > 0.02) {commit(1, shot.aim, std::max(0.03, shot.gap / 4.0), KICKER_MAX_POWER);}
-    else {commit(3, (goal - w.me).angle(), 0.15, KICKER_MAX_POWER);}
+    if (shot.prob > 0.02) {commit(1, soft_aim(shot.aim), std::max(0.03, shot.gap / 4.0), shot_power());}
+    else {commit(3, free_dir(w, (goal - w.me).angle()), 0.15, KICKER_MAX_POWER);}
+  }
+  if (std::getenv("V2_DEBUG")) {
+    // one line per half second while holding: why it passes or not
+    static double last = -1e9;
+    if (w.now - last > 500.0 || v2.kick_mode != 0) {
+      last = w.now;
+      std::fprintf(stderr,
+        "V2DBG id %d t %.1f me %.1f %.1f held %.1f press %.2f threat %.2f cands %d best_margin %.2f "
+        "pass_to %d pass_val %.2f shot %.2f gap %.1f mode %d\n",
+        w.my_id, w.now / 1000.0, w.me.x, w.me.y, held_s, press, threat, dbg_cands, dbg_margin,
+        pass_to, pass_val, shot.prob, shot.gap * 180.0 / kPi, v2.kick_mode, tm_pass.ok ? 1 : 0, tm_pass.margin, opp_time(w, w.me));
+    }
   }
   if (v2.kick_mode != 0) {
-    move(0.0, 0.0, clampd(4.0 * angdiff(v2.aim_heading, w.heading), -2.5, 2.5));
+    move(0.0, 0.0, clampd(4.0 * angdiff(v2.aim_heading, w.heading), -3.75, 3.75));
     return;
   }
 
@@ -997,9 +1320,9 @@ void Behavior::v2Goalie(Data & data, const V2World & w)
   const double dist_b = v2dist(b, V2Vec(gx, 0.0));
   // come out to narrow the angle; less when the ball is wide or very close
   const double depth = clampd(0.4 + 0.12 * dist_b, 0.4, kGkDepth) * std::max(0.3, std::fabs(bis.x));
-  V2Vec target = on_line + (b - on_line).unit() * depth;
+  V2Vec target = on_line + (b - on_line).unit() * (depth * (1.0 - 0.5 * g_soft));
   target.x = std::max(target.x, gx + 0.25);
-  target.y = clampd(target.y, -post, post);
+  target.y = clampd(target.y, -post, post) * (1.0 - 0.4 * g_soft);   // leaves the far corner open
   v2GoTo(data, w, target, (b - w.me).angle(), kVmax, false);
 }
 

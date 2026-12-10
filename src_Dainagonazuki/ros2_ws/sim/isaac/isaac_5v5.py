@@ -127,14 +127,14 @@ for team, rid, p in robots:
     rng = bbox.ComputeUntransformedBound(stage.GetPrimAtPath(p + '/visual')).ComputeAlignedRange()
     top = rng.GetMax()[2] if not rng.IsEmpty() else 0.75
     ring = UsdGeom.Cylinder.Define(stage, p + '/team_ring')
-    ring.CreateRadiusAttr(0.22)
-    ring.CreateHeightAttr(0.02)
+    ring.CreateRadiusAttr(0.10)
+    ring.CreateHeightAttr(0.015)
     ring.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, top + 0.01))
     ring.CreateDisplayColorAttr([TEAM_COLOURS.get(team, Gf.Vec3f(0.5, 0.5, 0.5))])
     disc = UsdGeom.Cylinder.Define(stage, p + '/version_disc')
-    disc.CreateRadiusAttr(0.15)
-    disc.CreateHeightAttr(0.03)
-    disc.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, top + 0.035))
+    disc.CreateRadiusAttr(0.06)
+    disc.CreateHeightAttr(0.02)
+    disc.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, top + 0.025))
     disc.CreateDisplayColorAttr([VERSION_COLOURS.get(strategy_of.get(team, ''), Gf.Vec3f(0.8, 0.8, 0.8))])
 print('markers: ' + ', '.join(f'{t}={strategy_of.get(t, "?")}' for t in teams)
       + '  (orange disc = Ver1, green disc = Ver2; ring = team colour)', flush=True)
@@ -313,6 +313,10 @@ while app.is_running():
                    s * vx + c * vy + speed * math.cos(loft) * s, speed * math.sin(loft)]
             ball_set = (x + (HOLD_DIST + 0.01) * c, y + (HOLD_DIST + 0.01) * s, vel)
             hold.kicked(i)
+            event_pub.publish(String(data=f'KICK {team} {rid} {power:g} {t:.2f}'))
+        elif kicks[i]:
+            # the kicker fired with no ball in the mouth (or another kick this frame)
+            event_pub.publish(String(data=f'KICK_IGNORED {team} {rid} {kicks[i][0]:g} {t:.2f}'))
         kicks[i] = None
         # odometry from the commanded body velocity
         vx, vy, wz = drv.vel[i]

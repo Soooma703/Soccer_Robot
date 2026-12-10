@@ -17,6 +17,9 @@ GREEN = Gf.Vec3f(0.12, 0.42, 0.06)   # fallback; the carpet is textured from ass
 TURF_PNG = pathlib.Path(__file__).resolve().parent / 'assets' / 'turf_field.jpg'   # whole carpet, no repeat (make_turf_texture.py)
 WHITE = Gf.Vec3f(0.95, 0.95, 0.95)
 LINE_Z = 0.001       # lines sit just above the carpet, visual only
+BLACK = Gf.Vec3f(0.02, 0.02, 0.02)
+BOARD_H = 0.6        # black boards around the field area [m]
+BOARD_T = 0.1
 MARGIN = 1.5         # carpet beyond the outer lines (MSL keeps a safety zone around the field)
 GOAL_HEIGHT = 1.0    # MSL goal inner height
 POST = 0.125         # goal post / bar thickness
@@ -158,6 +161,14 @@ def build_field(stage, root='/World/field', preset='msl'):
         _turf_plane(stage, f'{root}/turf', L + 2 * MARGIN, W + 2 * MARGIN)
     UsdShade.MaterialBindingAPI.Apply(carpet.GetPrim()).Bind(
         carpet_mat, UsdShade.Tokens.weakerThanDescendants, 'physics')
+
+    # Black boards around the carpet, like the barriers at a real MSL venue
+    # (they collide: robots and balls that leave the safety zone stop there)
+    bx, by, bh, bt = hx + MARGIN + BOARD_T / 2, hy + MARGIN + BOARD_T / 2, BOARD_H, BOARD_T
+    _box(stage, f'{root}/board_n', (-bx, 0, bh / 2), (bt, 2 * by + bt, bh), BLACK, collide=True)
+    _box(stage, f'{root}/board_p', (bx, 0, bh / 2), (bt, 2 * by + bt, bh), BLACK, collide=True)
+    _box(stage, f'{root}/board_l', (0, by, bh / 2), (2 * bx - bt, bt, bh), BLACK, collide=True)
+    _box(stage, f'{root}/board_r', (0, -by, bh / 2), (2 * bx - bt, bt, bh), BLACK, collide=True)
 
     lines = f'{root}/lines'
     UsdGeom.Xform.Define(stage, lines)

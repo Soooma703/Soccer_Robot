@@ -13,10 +13,12 @@ namespace musashi_behavior
 {
 
 // 最大速度 [m/s]
-const double MAX_VELOCITY = 2.0;/// 1.5;// 4.0;// 4.0;//2.0
+// 2026-12-10: 1.5x (2.0 -> 3.0) at the user's request; top MSL teams reach 3.1-3.4 m/s on video
+const double MAX_VELOCITY = 3.0;/// 2.0;// 1.5;// 4.0;// 4.0;//2.0
 
 // 最大角速度 [rad/s]
-const double MAX_OMEGA = M_PI*1.5; //M_PI;// 2.0;// 3.0;//4.0
+// 2026-12-10: 1.5x (1.5 pi -> 2.25 pi) at the user's request
+const double MAX_OMEGA = M_PI*2.25; //M_PI*1.5;// M_PI;// 2.0;// 3.0;//4.0
 
 // 最大加速度 [m/s^2]
 const double MAX_LINEAR_ACC = 3.0;// 3.0;//4.0

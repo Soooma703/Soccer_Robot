@@ -78,6 +78,7 @@ struct V2World
   V2Vec ball_vel;
   std::vector<V2Player> field;   // our field players (not the goalie), me included, by id
   std::vector<V2Vec> opps;       // opponents in view
+  std::vector<V2Vec> opp_vel;    // their velocities, from frame to frame (same order)
   std::vector<V2Vec> mates_all;  // every teammate position except me (goalie included)
   // field
   double L{22.0}, W{14.0}, gw{2.4}, pa_d{2.25}, pa_w{6.9}, ga_d{0.75}, ga_w{3.9};
@@ -120,6 +121,10 @@ struct V2Memory
   // dribble direction (smoothed)
   bool dribble_valid{false};
   double dribble_dir{0.0};
+  // opponents last cycle, for their velocities
+  std::vector<V2Vec> prev_opps;
+  std::vector<V2Vec> prev_opp_vel;
+  double prev_opps_t{-1e9};
 };
 
 // Re-read the V2_* tunables from the environment.
