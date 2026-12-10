@@ -1,7 +1,7 @@
 """5v5 in Isaac Sim, speaking the same ROS 2 topics as musashi_sim_support/mock_sim.
 
 Run in a visible window (bundled ROS 2 Humble, Fast DDS):
-    isaac_python_humble.bat isaac_5v5.py [--robots-per-team 5] [--frame-rate 40]
+    isaac_python_humble.bat isaac_5v5.py [--robots-per-team 5] [--frame-rate 40] [--venue full|stands|off]
 
 Then in WSL: ros2 launch musashi_bringup sim_two_teams.launch.py (without mock_sim).
 
@@ -32,6 +32,9 @@ ap.add_argument('--frame-rate', type=float, default=40.0)
 ap.add_argument('--model', default='musashi_player_cad_rollers_merged')
 # which tactics each team runs, for the coloured marker on top of every robot
 ap.add_argument('--strategies', default='blue=v1,magenta=v2')
+# spectator stands around the field (looks only, no physics): full = stands + people, stands = no people
+ap.add_argument('--venue', choices=['full', 'stands', 'off'], default='full')
+ap.add_argument('--crowd', type=float, default=0.65, help='share of seats with a spectator (0-1)')
 args, _ = ap.parse_known_args()
 
 from isaacsim import SimulationApp  # noqa: E402
@@ -63,6 +66,7 @@ from std_msgs.msg import Float32MultiArray, String  # noqa: E402
 import fast_robot  # noqa: E402
 from ball_hold import HOLD_DIST, BallHold  # noqa: E402
 from field_builder import _material, add_ball, build_field  # noqa: E402
+from venue_builder import build_venue  # noqa: E402
 
 KICK_SPEED_PER_POWER = 2.0
 MAX_LOFT_DEG = 45.0      # height 8 -> 45 deg, height 1 -> along the ground (provisional)
@@ -100,6 +104,7 @@ px.CreateBroadphaseTypeAttr('MBP')
 px.CreateSolverTypeAttr('TGS')
 px.CreateEnableCCDAttr(True)
 dims = build_field(stage)
+build_venue(stage, dims, mode=args.venue, crowd=args.crowd)
 UsdLux.DistantLight.Define(stage, '/World/sun').CreateIntensityAttr(1500)
 UsdLux.DomeLight.Define(stage, '/World/sky').CreateIntensityAttr(450)
 ball = add_ball(stage, pos=(0.0, 0.0))
