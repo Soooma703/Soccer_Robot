@@ -88,7 +88,8 @@ double kGkPass = tun("V2_GK_PASS", 1.0);         // 1 = the goalie passes to an 
 double kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
 double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
 double kGkSlow = tun("V2_GK_SLOW", 1.0);
-double kCmdRamp = tun("V2_CMD_RAMP", 1.0);  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
+double kCmdRamp = tun("V2_CMD_RAMP", 1.0);
+double kHoldOff = tun("V2_HOLD_OFF", 1.0);  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
 
 // Re-read the V2_* variables (the arena sets them per team after fork()).
@@ -140,6 +141,7 @@ void v2_reload_tunables()
   kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
   kGkSlow = tun("V2_GK_SLOW", 1.0);
   kCmdRamp = tun("V2_CMD_RAMP", 1.0);
+  kHoldOff = tun("V2_HOLD_OFF", 1.0);
 }
 
 bool v2_cmd_ramp() {return kCmdRamp > 0.5;}
@@ -724,13 +726,17 @@ void Behavior::v2SetPlayExit(Data & data)
     v2.setplay_start = now;
     v2.setplay_ball_valid = seen;
     v2.setplay_ball = b;
+    v2.setplay_moved_n = 0;
     return;
   }
   if (!v2.setplay_ball_valid && seen) {
     v2.setplay_ball_valid = true;
     v2.setplay_ball = b;
   }
-  const bool moved = v2.setplay_ball_valid && seen && v2dist(b, v2.setplay_ball) > 0.5;
+  const bool moved_now = v2.setplay_ball_valid && seen && v2dist(b, v2.setplay_ball) > 0.5;
+  if (seen) {v2.setplay_moved_n = moved_now ? v2.setplay_moved_n + 1 : 0;}
+  // with V2_HOLD_OFF, one noisy sighting must not end the opponents' restart
+  const bool moved = moved_now && (kHoldOff < 0.5 || v2.setplay_moved_n >= 3);
   // our own restart: play it at once with the normal tactics (the legacy routine
   // spent seconds lining up, and the opponents were on the ball before our kick)
   const bool ours = kQuickRestart > 0.5 && (data.action == Action::Run::MyKickOff ||
@@ -741,6 +747,40 @@ void Behavior::v2SetPlayExit(Data & data)
     data.state = State::Init;
     v2.setplay_action = -1;
   }
+}
+
+// MSL: at the opponents' kick-off we stay out of the centre circle (and in our half),
+// at their other restarts 3 m from the ball, until the ball is in play. The legacy
+// restart code walked up to the ball and touched it first, a foul in a real match.
+bool Behavior::v2HoldOff(Data & data)
+{
+  if (kHoldOff < 0.5 || data.role == Role::Goalie) {return false;}
+  const int a = data.action;
+  const bool opp_run = a == Action::Run::OppKickOff || a == Action::Run::OppFreeKick ||
+    a == Action::Run::OppThrowIn || a == Action::Run::OppGoalKick || a == Action::Run::OppCornerKick;
+  if (!opp_run) {return false;}
+  // the ball where the restart started (we may not see it this cycle)
+  if (!v2.setplay_ball_valid && data.ball.distance < 0.0) {return false;}
+  const V2Vec me(data.position.x, data.position.y);
+  const V2Vec b = v2.setplay_ball_valid ? v2.setplay_ball : V2Vec(data.ball.position.x, data.ball.position.y);
+  const bool kickoff = a == Action::Run::OppKickOff;
+  const double keep = kickoff ? 2.3 : 3.2;
+  V2Vec target = me;
+  const double d = v2dist(me, b);
+  if (d < keep) {target = b + (d > 0.05 ? (me - b).unit() : V2Vec(-1.0, 0.0)) * keep;}
+  if (kickoff && target.x > -0.4) {target.x = -0.4;}
+  const V2Vec e = target - me;
+  const double dist = e.norm();
+  const double speed = dist < 0.02 ? 0.0 : std::min({kVmax, 3.0 * dist, std::sqrt(5.0 * dist)});
+  // world -> body frame
+  const double h = data.position.angle;
+  const V2Vec v = e.unit() * speed;
+  const V2Vec vb(std::cos(-h) * v.x - std::sin(-h) * v.y, std::sin(-h) * v.x + std::cos(-h) * v.y);
+  const double face = (b - me).angle();
+  move(vb.norm(), vb.angle(), clampd(4.0 * angdiff(face, h), -MAX_OMEGA, MAX_OMEGA));
+  data.moveto_position.x = target.x;
+  data.moveto_position.y = target.y;
+  return true;
 }
 
 // ================================================================= main

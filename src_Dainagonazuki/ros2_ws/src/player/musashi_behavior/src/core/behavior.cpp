@@ -190,6 +190,7 @@ int Behavior::main(Data &data)
 	// 行動実行
 	// Ver2 tactics take over in play; set-plays keep the legacy code.
 	if (strategy_version() >= 2 && data.action == Action::InPlay) v2Run(data);
+	else if (strategy_version() >= 2 && v2HoldOff(data)) {}
 	else if (data.role == Role::Goalie) goalieRun(data);
 	else                           run(data);
 

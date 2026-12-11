@@ -110,7 +110,8 @@ struct Stats
   double ball_x_sum{0};
   int touches[2]{0, 0};         // open play
   int restart_touches[2]{0, 0}; // the restart taker's touches before its first kick
-  int gains[2]{0, 0};           // open play: the team touched the ball after the other team did
+  int gains[2]{0, 0};
+  int restart_fouls[2]{0, 0};   // touched the ball at the other team's restart before it was played           // open play: the team touched the ball after the other team did
   double first_touch[2]{-1, -1};
   int contacts{0};
   int hard[2]{0, 0};
@@ -340,6 +341,7 @@ int main(int argc, char ** argv)
   int pending_ref = 0, pending_team = -1;
   int restart_team = -1;          // team taking the current restart (kick-off included)
   bool restart_live = false;      // the restart taker has not kicked yet
+  bool restart_touched = false;   // the restart taker has touched the ball
   int last_touch = -1;            // robot index
   int last_kick_robot = -1;       // an open pass / shot waiting for its outcome
   bool last_kick_shot = false;
@@ -360,7 +362,7 @@ int main(int argc, char ** argv)
       if (ref[k].t <= t + 1e-9) {
         pending_ref = ref[k].cmd;
         pending_team = ref[k].team;
-        if (ref[k].cmd == kRefStart) {in_play = true; restart_live = restart_team >= 0;}
+        if (ref[k].cmd == kRefStart) {in_play = true; restart_live = restart_team >= 0; restart_touched = false;}
         if (ref[k].cmd == kRefStop) {in_play = false;}
         if (ref[k].cmd != kRefStart && ref[k].cmd != kRefStop) {
           restart_team = ref[k].team;
@@ -660,7 +662,11 @@ int main(int argc, char ** argv)
         if (in_play && r.team != (last_touch >= 0 ? robots[last_touch].team : r.team)) {
           st.chain_cur[1 - r.team] = 0;
         }
-        if (restart_live && r.team != restart_team) {restart_live = false;}
+        if (restart_live && r.team != restart_team) {
+          restart_live = false;
+          if (in_play && !restart_touched) {st.restart_fouls[r.team]++; ev(t, "restart_foul", who(i));}
+        }
+        if (restart_live && r.team == restart_team) {restart_touched = true;}
       }
       r.touching = tch;
       if (tch) {last_touch = i;}
@@ -754,7 +760,7 @@ int main(int argc, char ** argv)
     "\"goals\":[%d,%d],\"shots\":[%d,%d],\"kicks\":[%d,%d],\"lofted\":[%d,%d],\"passes\":[%d,%d],"
     "\"passes_ok\":[%d,%d],\"passes_cut\":[%d,%d],\"passes_out\":[%d,%d],"
     "\"possession\":[%.3f,%.3f],\"control\":[%.3f,%.3f],"
-    "\"touches\":[%d,%d],\"gains\":[%d,%d],\"restart_touches\":[%d,%d],\"first_touch\":[%.1f,%.1f],"
+    "\"touches\":[%d,%d],\"gains\":[%d,%d],\"restart_fouls\":[%d,%d],\"restart_touches\":[%d,%d],\"first_touch\":[%.1f,%.1f],"
     "\"ball_x_mean\":%.3f,\"play_time\":%.1f,\"contacts\":%d,\"hard\":[%d,%d],"
     "\"chain_max\":[%d,%d],\"chains3\":[%d,%d],\"shot_dist\":[%.2f,%.2f],"
     "\"outs\":[%d,%d],\"restarts\":[%d,%d],\"max_ball_z\":%.2f}\n",
@@ -762,7 +768,7 @@ int main(int argc, char ** argv)
     st.kicks[0], st.kicks[1], st.lofted[0], st.lofted[1], st.passes[0], st.passes[1], st.passes_ok[0],
     st.passes_ok[1], st.passes_cut[0], st.passes_cut[1], st.passes_out[0], st.passes_out[1],
     st.possession[0] / pt, st.possession[1] / pt, st.control[0] / pt, st.control[1] / pt,
-    st.touches[0], st.touches[1], st.gains[0], st.gains[1], st.restart_touches[0], st.restart_touches[1],
+    st.touches[0], st.touches[1], st.gains[0], st.gains[1], st.restart_fouls[0], st.restart_fouls[1], st.restart_touches[0], st.restart_touches[1],
     st.first_touch[0], st.first_touch[1], st.ball_x_sum / pt, st.play_time, st.contacts, st.hard[0],
     st.hard[1], st.chain_max[0], st.chain_max[1], st.chains3[0], st.chains3[1],
     st.shot_dist_sum[0] / std::max(1, st.shots[0]), st.shot_dist_sum[1] / std::max(1, st.shots[1]),

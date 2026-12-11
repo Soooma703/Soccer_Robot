@@ -69,6 +69,8 @@ def summarise(rows):
             'ga': round(mean(lambda r: r['goals'][r['ib']]), 2),
             'opp_touch': round(mean(lambda r: r['touches'][r['ib']]), 1),
             'opp_gain': round(mean(lambda r: r['gains'][r['ib']]), 1),
+            'fouls': round(mean(lambda r: r['restart_fouls'][r['ia']]), 2),
+            'opp_fouls': round(mean(lambda r: r['restart_fouls'][r['ib']]), 2),
             'zero_touch_games': sum(r['touches'][r['ib']] == 0 for r in rs),
             'pass_ok%': round(100 * sum(r['passes_ok'][r['ia']] for r in rs)
                               / max(1, sum(r['passes'][r['ia']] for r in rs))),

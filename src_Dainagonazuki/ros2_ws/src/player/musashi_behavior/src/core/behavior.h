@@ -362,6 +362,7 @@ private:
 	V2Memory v2;
 	void v2Run(Data &data);                       // in play, field player or goalie
 	void v2SetPlayExit(Data &data);               // a restart is over once the ball moved
+	bool v2HoldOff(Data &data);                   // opponents' restart: keep the distance until the ball moves
 	void v2FieldPlayer(Data &data, const V2World &w);
 	void v2Goalie(Data &data, const V2World &w);
 	void v2Attacker(Data &data, const V2World &w);
