@@ -1,0 +1,7 @@
+# hold the ball, then turn on the spot at the strategy's max (2.25 pi rad/s), then drive sideways
+init 0 0 0 0
+ball 0.285 0 0.11 0 0 0
+cmd 1.0 0 0 0 7.07 0 0
+cmd 3.0 0 0 2.0 0 0 0
+cmd 5.0 0 0 0 0 0 0
+end 6

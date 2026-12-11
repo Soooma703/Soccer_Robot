@@ -1,0 +1,5 @@
+# hold the ball, kick power 2 along the ground at t=1
+init 0 -8 0 0
+ball -7.715 0 0.11 0 0 0
+cmd 1.0 0 0 0 0 2 1
+end 7
