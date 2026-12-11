@@ -13,9 +13,9 @@ RoboCup 中型ロボットリーグ（MSL）向けのサッカーロボット「
 | `main` | ブランチ | 移行前の元のコード（Windows 版、2026-06-10 時点）と、この説明。ROS 2 のコードは入っていません。 |
 | `ros2-migration` | ブランチ | ROS 2 への移行と、Isaac Sim での 5 対 5（CAD の見た目のロボット 10 台、約 38 FPS）。 |
 | `ros2-legacy-v1` | タグ | **Ver1**。元の戦術をそのまま ROS 2 に移した版。Ver2 と比べるときの基準です。 |
-| `ver2-tactics` | ブランチ | **Ver2**。5 対 5 の戦術の強化版（タイムマージン理論、Isaac の実測値に合わせたパス、色分けの印、黒い板）。開発記録は `docs/開発記録.md`。 |
+| `ver2-tactics` | ブランチ | **Ver2**。5 対 5 の戦術の強化版（タイムマージン理論、Isaac の実測値に合わせたパス、色分けの印、黒い板、観客席）。開発記録は `docs/開発記録.md`。 |
 | `claude/project-thread-5lkpya` | ブランチ（作業中） | `ver2-tactics` に、**クラウドで動く簡易 3D シミュ（MuJoCo、GPU 不要）**を足したもの。Ver1/Ver2 の本物の戦術コードで 5 分の試合が約 4 秒。Isaac と同じ場面を比べるシナリオ、改善中の Ver2 も入ります。 |
-| `claude/project-thread-g7qvyt` | ブランチ（作業中） | `ver2-tactics` に、Isaac Sim のコートの周りの観客席（見た目だけ、`--venue full|stands|off`）を足したもの。 |
+| `claude/project-thread-g7qvyt` | ブランチ（取り込み済み） | Isaac Sim の観客席（見た目だけ、`--venue full|stands|off`）。`ver2-tactics` に取り込み済みです。 |
 
 `claude/` で始まるブランチは作業中のもので、確認が済んだら `ver2-tactics` に取り込みます。
 コードを見るときや動かすときは、`ver2-tactics`（最新の安定版）か `ros2-legacy-v1`（Ver1）に切り替えてください。
