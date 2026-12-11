@@ -103,6 +103,8 @@ double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
 double kReceiveV = tun("V2_RECEIVE_V", 1.0);
 double kFront = tun("V2_FRONT", 0.0);
 double kMeet = tun("V2_MEET", 0.0);
+double kOppAcc = tun("V2_OPP_ACC", 0.0);   // >0: opponents accelerate at this rate [m/s^2] from their measured speed
+double kOppVmax = tun("V2_OPP_VMAX", 3.0);  // ... up to this speed [m/s]
 double kCommit = tun("V2_COMMIT", 0.0);  // >0: drive onto a close ball at this speed, without steering [m/s]    // >0: meet a pass when it is this close along its line [m]
 double kMeetV = tun("V2_MEET_V", 1.0);  // ... at up to this speed [m/s]
 double kFrontRecv = tun("V2_FRONT_RECV", 0.0);  // 1 = a receiver fears only opponents that can get in front of it
@@ -176,6 +178,8 @@ void v2_reload_tunables()
   kReceiveV = tun("V2_RECEIVE_V", 1.0);
   kFront = tun("V2_FRONT", 0.0);
   kMeet = tun("V2_MEET", 0.0);
+  kOppAcc = tun("V2_OPP_ACC", 0.0);
+  kOppVmax = tun("V2_OPP_VMAX", 3.0);
   kCommit = tun("V2_COMMIT", 0.0);
   kMeetV = tun("V2_MEET_V", 1.0);
   kFrontRecv = tun("V2_FRONT_RECV", 0.0);
@@ -343,6 +347,20 @@ double intercept(const V2Vec & from, const V2Vec & ball, const V2Vec & vel, V2Ve
   return std::max(3.0, v2dist(from, p) / MAX_VELOCITY);
 }
 
+// Time for an opponent to cover d metres, starting at speed v0 along the way.
+// V2_OPP_ACC 0: the old pessimistic model (already at 2.7 m/s). With an
+// acceleration (the robots reach about 3 m/s^2): measured Ver1 speeds are a median
+// 0.6 m/s and 1.7 m/s at the 95th percentile, so most are far from top speed.
+double opp_reach(double d, double v0)
+{
+  if (kOppAcc <= 0.0) {return d / kOppSpeed;}
+  v0 = clampd(v0, 0.0, kOppVmax);
+  const double t1 = (kOppVmax - v0) / kOppAcc;
+  const double d1 = v0 * t1 + 0.5 * kOppAcc * t1 * t1;
+  if (d <= d1) {return (-v0 + std::sqrt(v0 * v0 + 2.0 * kOppAcc * d)) / kOppAcc;}
+  return t1 + (d - d1) / kOppVmax;
+}
+
 // Margin in seconds: how much later than the ball the quickest opponent
 // reaches the pass line (negative = it gets there first). v0 = kick speed;
 // 0 picks the speed that arrives at kPassArrive.
@@ -372,7 +390,8 @@ double pass_margin(const V2World & w, const V2Vec & from, const V2Vec & to, doub
     }
     // pessimistic on purpose: we do not see how opponents move, so assume they
     // are already running at full speed and react at once
-    const double to_ = reach / kOppSpeed + 0.2;
+    const double v_to = k < w.opp_vel.size() ? v2dot(w.opp_vel[k], (V2Vec(from + (to - from) * t) - o).unit()) : 0.0;
+    const double to_ = opp_reach(reach, v_to) + 0.2;
     margin = std::min(margin, to_ - tb);
   }
   return margin;
@@ -490,7 +509,7 @@ double opp_time(const V2World & w, const V2Vec & p)
     const double d = std::max(0.0, v2dist(o, p) - kRobotR - 0.11 - kTmPosErr);
     // already heading there: no time to react or turn
     const double react = v2dot(v, (p - o).unit()) > 0.5 ? 0.0 : 0.15;
-    t = std::min(t, d / kOppSpeed + react - kTmLat);
+    t = std::min(t, opp_reach(d, v2dot(v, (p - o).unit())) + react - kTmLat);
   }
   return std::max(0.0, t);
 }
@@ -618,7 +637,7 @@ double front_threat_at(const V2World & w, const V2Vec & me, double heading)
       path = v2dist(o, shoulder) + v2dist(shoulder, front);
     }
     const double react = v2dot(v, (front - o).unit()) > 0.5 ? 0.0 : 0.15;
-    t = std::min(t, std::max(0.0, path - 0.15) / kOppSpeed + react - kTmLat);
+    t = std::min(t, opp_reach(std::max(0.0, path - 0.15), v2dot(v, (front - o).unit())) + react - kTmLat);
   }
   return std::max(0.0, t);
 }
