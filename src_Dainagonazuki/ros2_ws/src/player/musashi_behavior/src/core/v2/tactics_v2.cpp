@@ -95,6 +95,7 @@ double kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);  // 1 = average the restart bal
 double kPassEdge = tun("V2_PASS_EDGE", -0.5);     // pass spots kept this far inside the lines (-0.5 = up to 0.5 m outside)
 double kSpaceKick = tun("V2_SPACE_KICK", 0.0);    // 1 = when forced to let go, roll it into space a mate gets first
 double kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);  // least seconds to spare for that space kick
+double kSupportBack = tun("V2_SUPPORT_BACK", 1.0);  // supporters may stand this far behind the ball [m]
 double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
 double kSupportW = tun("V2_SUPPORT_W", 0.1);   // how strongly that distance is kept  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
@@ -154,6 +155,7 @@ void v2_reload_tunables()
   kPassEdge = tun("V2_PASS_EDGE", -0.5);
   kSpaceKick = tun("V2_SPACE_KICK", 0.0);
   kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);
+  kSupportBack = tun("V2_SUPPORT_BACK", 1.0);
   kSupportD = tun("V2_SUPPORT_D", 4.0);
   kSupportW = tun("V2_SUPPORT_W", 0.1);
 }
@@ -601,7 +603,7 @@ V2Vec support_spot(const V2World & w, const V2Memory & m, const V2Vec & avoid_fr
   // a supporter is only useful inside the cone it can kick into without turning
   V2Vec face = (V2Vec(w.L / 2.0, 0.0) - w.ball).unit();
   for (const auto & q : w.field) {if (q.haveBall) {face = v2polar(1.0, q.heading);}}
-  for (double dx = -1.0; dx <= 6.01; dx += 0.5) {
+  for (double dx = -kSupportBack; dx <= 6.01; dx += 0.5) {
     for (double y = -w.W / 2.0 + 1.0; y <= w.W / 2.0 - 0.99; y += 0.5) {
       V2Vec p(w.ball.x + dx, y);
       if (p.x > w.L / 2.0 - 1.0 || p.x < -w.L / 2.0 + w.pa_d + 0.5) {continue;}
