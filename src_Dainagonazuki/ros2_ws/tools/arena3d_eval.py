@@ -14,6 +14,7 @@ import argparse
 import concurrent.futures as cf
 import json
 import os
+import tempfile
 import pathlib
 import subprocess
 import sys
@@ -40,8 +41,15 @@ def run(job):
         cmd += ['--blue-env' if blue_is_a else '--magenta-env', a_env]
     if b_env:
         cmd += ['--magenta-env' if blue_is_a else '--blue-env', b_env]
+    tmp_ev = None
     if ev_dir:
         cmd += ['--events', f'{ev_dir}/{cond}_s{seed}.jsonl', '--trace', f'{ev_dir}/{cond}_s{seed}.csv']
+        ev_path = f'{ev_dir}/{cond}_s{seed}.jsonl'
+    else:
+        fd, tmp_ev = tempfile.mkstemp(suffix='.jsonl')
+        os.close(fd)
+        cmd += ['--events', tmp_ev]
+        ev_path = tmp_ev
     pr = subprocess.run(cmd, capture_output=True, text=True)
     if pr.returncode != 0:
         print('FAILED:', ' '.join(cmd), '\n', pr.stderr[-600:], file=sys.stderr)
@@ -50,7 +58,47 @@ def run(job):
     r = json.loads(out)
     ia, ib = (0, 1) if blue_is_a else (1, 0)
     r.update(cond=cond, a_side='blue' if blue_is_a else 'magenta', ia=ia, ib=ib)
+    r['poss'] = possessions(ev_path, ia)
+    if tmp_ev:
+        os.unlink(tmp_ev)
     return r
+
+
+def possessions(path, team):
+    """How each of `team`'s possessions ended. A possession starts at its first
+    touch and ends when the other team touches the ball, it goes out, or a goal."""
+    out = {'n': 0, 'lost': 0, 'pass_lost': 0, 'out': 0, 'goal': 0, 'passes': 0, 'dur': 0.0}
+    cur = None
+    kind = None
+    for line in open(path):
+        e = json.loads(line)
+        ev = e['ev']
+        mine = e.get('team') == team
+        if ev in ('touch', 'touch_restart'):
+            if mine:
+                if cur is None:
+                    cur = e['t']
+                    kind = None
+            elif cur is not None:
+                out['n'] += 1
+                out['lost'] += 1
+                if kind == 'pass':
+                    out['pass_lost'] += 1
+                out['dur'] += e['t'] - cur
+                cur = None
+        elif ev == 'kick' and mine and cur is not None:
+            kind = 'shot' if e.get('shot') else 'pass'
+        elif ev == 'pass_ok' and mine and cur is not None:
+            out['passes'] += 1
+            kind = None
+        elif ev in ('out', 'goal') and cur is not None:
+            out['n'] += 1
+            out['out' if ev == 'out' else 'goal'] += 1
+            out['dur'] += e['t'] - cur
+            cur = None
+        elif ev == 'referee' and e.get('cmd') == 'STOP':
+            cur = None
+    return out
 
 
 def summarise(rows):
@@ -83,6 +131,16 @@ def summarise(rows):
             'hard': round(mean(lambda r: r['hard'][r['ia']]), 1),
             'opp_hard': round(mean(lambda r: r['hard'][r['ib']]), 1),
         }
+        P = {k: sum(r['poss'][k] for r in rs) for k in rs[0]['poss']}
+        n_p = max(1, P['n'])
+        out[cond].update({
+            'poss': P['n'],
+            'lost%': round(100 * P['lost'] / n_p, 1),
+            'out%': round(100 * P['out'] / n_p, 1),
+            'goal%': round(100 * P['goal'] / n_p, 1),
+            'passes/poss': round(P['passes'] / n_p, 2),
+            'poss_s': round(P['dur'] / n_p, 1),
+        })
     return out
 
 
