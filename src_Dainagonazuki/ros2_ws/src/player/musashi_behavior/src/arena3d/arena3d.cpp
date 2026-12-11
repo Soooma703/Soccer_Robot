@@ -314,7 +314,7 @@ int main(int argc, char ** argv)
     std::fprintf(trace, "t,bx,by,bz,bqw,bqx,bqy,bqz,held");
     for (const auto & r : robots) {
       const char * tn = r.team ? "m" : "b";
-      for (const char * f : {"x", "y", "yaw", "role", "act", "tx", "ty", "kick"}) {
+      for (const char * f : {"x", "y", "yaw", "role", "act", "tx", "ty", "kick", "cvx", "cvy", "cwz"}) {
         std::fprintf(trace, ",%s%d_%s", tn, r.id, f);
       }
     }
@@ -532,8 +532,8 @@ int main(int argc, char ** argv)
           d->qpos[bq + 2], d->qpos[bq + 3], d->qpos[bq + 4], d->qpos[bq + 5], d->qpos[bq + 6], held_by);
         for (int i = 0; i < n; ++i) {
           const auto & r = robots[i];
-          std::fprintf(trace, ",%.3f,%.3f,%.3f,%d,%d,%.2f,%.2f,%d", rx(i), ry(i), ryaw(i), r.rep.role,
-            r.rep.action, r.rep.tx, r.rep.ty, r.rep.out.kick_power);
+          std::fprintf(trace, ",%.3f,%.3f,%.3f,%d,%d,%.2f,%.2f,%d,%.2f,%.2f,%.2f", rx(i), ry(i), ryaw(i),
+            r.rep.role, r.rep.action, r.rep.tx, r.rep.ty, r.rep.out.kick_power, r.cmd[0], r.cmd[1], r.cmd[2]);
         }
         std::fprintf(trace, "\n");
       }

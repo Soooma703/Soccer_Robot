@@ -134,7 +134,7 @@ out.parent.mkdir(parents=True, exist_ok=True)
 f = open(out, 'w')
 cols = ['t', 'bx', 'by', 'bz', 'bqw', 'bqx', 'bqy', 'bqz', 'held']
 for nm in names:
-    cols += [f'{nm}_{k}' for k in ('x', 'y', 'yaw', 'role', 'act', 'tx', 'ty', 'kick')]
+    cols += [f'{nm}_{k}' for k in ('x', 'y', 'yaw', 'role', 'act', 'tx', 'ty', 'kick', 'cvx', 'cvy', 'cwz')]
 f.write(','.join(cols) + '\n')
 kick = [0] * len(names)
 height = [1] * len(names)
@@ -167,7 +167,7 @@ while app.is_running() and sim['t'] <= end_t:
     q = btf[3:7]   # x y z w
     row = [t, btf[0], btf[1], btf[2], q[3], q[0], q[1], q[2], held]
     for i in range(len(names)):
-        row += [tf[i, 0], tf[i, 1], yaw_of(tf[i, 3:7]), 0, 0, 0, 0, kick[i]]
+        row += [tf[i, 0], tf[i, 1], yaw_of(tf[i, 3:7]), 0, 0, 0, 0, kick[i], *map(float, drv.cmd[i])]
     f.write(','.join(f'{v:.4f}' if isinstance(v, float) or isinstance(v, np.floating) else str(v) for v in row) + '\n')
     app.update()
 f.close()

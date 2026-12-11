@@ -194,9 +194,18 @@ int Behavior::main(Data &data)
 	else                           run(data);
 
 	// 加速度・角加速度を計算
-	double ax = (hardware.motors.command.vx - hardware.motors.real.vx) / (data.SRloopTime * 0.001);
-	double ay = (hardware.motors.command.vy - hardware.motors.real.vy) / (data.SRloopTime * 0.001);
-	double ar = (hardware.motors.command.vr - hardware.motors.real.vr) / (data.SRloopTime * 0.001);
+	// Ver2: ramp from the last command we sent, not from the measured velocity. The
+	// measured velocity lags the command (motor and network latency), so ramping from
+	// it cut the real acceleration to a third with 0.07 s of actuation delay (3D arena,
+	// 2026-12-11): the goalie could not get across in time.
+	static double last_cmd[3] = {0.0, 0.0, 0.0};
+	const bool ramp_from_cmd = strategy_version() >= 2 && v2_cmd_ramp();
+	const double base_vx = ramp_from_cmd ? last_cmd[0] : hardware.motors.real.vx;
+	const double base_vy = ramp_from_cmd ? last_cmd[1] : hardware.motors.real.vy;
+	const double base_vr = ramp_from_cmd ? last_cmd[2] : hardware.motors.real.vr;
+	double ax = (hardware.motors.command.vx - base_vx) / (data.SRloopTime * 0.001);
+	double ay = (hardware.motors.command.vy - base_vy) / (data.SRloopTime * 0.001);
+	double ar = (hardware.motors.command.vr - base_vr) / (data.SRloopTime * 0.001);
 
 	// 角加速度を正規化
 	double theta = fabs(ar);
@@ -214,9 +223,12 @@ int Behavior::main(Data &data)
 	//hardware.motors.command.vy = hardware.motors.real.vy     + ay * (data.SRloopTime * 0.001);
 	//hardware.motors.command.vr = hardware.motors.real.vr     + ar * (data.SRloopTime * 0.001);
 
-	data.hardware.com.motor.vx = hardware.motors.real.vx + ax * (data.SRloopTime * 0.001);
-	data.hardware.com.motor.vy = hardware.motors.real.vy + ay * (data.SRloopTime * 0.001);
-	data.hardware.com.motor.vr = hardware.motors.real.vr + ar * (data.SRloopTime * 0.001);
+	data.hardware.com.motor.vx = base_vx + ax * (data.SRloopTime * 0.001);
+	data.hardware.com.motor.vy = base_vy + ay * (data.SRloopTime * 0.001);
+	data.hardware.com.motor.vr = base_vr + ar * (data.SRloopTime * 0.001);
+	last_cmd[0] = data.hardware.com.motor.vx;
+	last_cmd[1] = data.hardware.com.motor.vy;
+	last_cmd[2] = data.hardware.com.motor.vr;
 
 	//if (data.action == Action::Stop) {
 	//    static int open = 0;

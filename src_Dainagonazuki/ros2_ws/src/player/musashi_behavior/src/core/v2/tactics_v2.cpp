@@ -86,7 +86,9 @@ double kKeepDecay = tun("V2_KEEP_DECAY", 0.85);  // holding on is worth less tha
 // 3D arena (MuJoCo), 2026-12-11
 double kGkPass = tun("V2_GK_PASS", 1.0);         // 1 = the goalie passes to an open mate instead of clearing
 double kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
-double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
+double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
+double kGkSlow = tun("V2_GK_SLOW", 1.0);
+double kCmdRamp = tun("V2_CMD_RAMP", 1.0);  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
 
 // Re-read the V2_* variables (the arena sets them per team after fork()).
@@ -136,7 +138,11 @@ void v2_reload_tunables()
   kGkPass = tun("V2_GK_PASS", 1.0);
   kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
   kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
+  kGkSlow = tun("V2_GK_SLOW", 1.0);
+  kCmdRamp = tun("V2_CMD_RAMP", 1.0);
 }
+
+bool v2_cmd_ramp() {return kCmdRamp > 0.5;}
 
 namespace
 {
@@ -1409,11 +1415,20 @@ void Behavior::v2Goalie(Data & data, const V2World & w)
     return;
   }
 
-  // a shot coming: step onto its path (the nearest point of it), inside the goal mouth
-  if (bv.x < -1.0) {
+  // a shot coming: step onto its path (the nearest point of it), inside the goal mouth.
+  // V2_GK_SLOW: also a slow ball that still rolls as far as the line (in 3D a weak
+  // lob or a deflection crept in past a goalie that stood by the post)
+  const double v_shot_min = kGkSlow > 0.5 ? 0.25 : 1.0;
+  const double t_shot_max = kGkSlow > 0.5 ? 12.0 : 3.0;
+  bool reaches = true;
+  if (kGkSlow > 0.5 && bv.norm() > 0.01) {
+    const double run = bv.norm() * bv.norm() / (2.0 * kBallDecel);
+    reaches = run * std::fabs(bv.x) / bv.norm() > (b.x - gx) - 0.3;
+  }
+  if (bv.x < -v_shot_min && reaches) {
     const double t = (gx - b.x) / bv.x;
     const double yc = b.y + bv.y * t;
-    if (t > 0.0 && t < 3.0 && std::fabs(yc) < post + 0.4) {
+    if (t > 0.0 && t < t_shot_max && std::fabs(yc) < post + 0.4) {
       const V2Vec cross(gx, yc);
       double tp = 0.0;
       seg_dist(w.me, b, cross, &tp);

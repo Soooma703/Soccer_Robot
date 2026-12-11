@@ -131,5 +131,6 @@ struct V2Memory
 
 // Re-read the V2_* tunables from the environment.
 void v2_reload_tunables();
+bool v2_cmd_ramp();   // Ver2 ramps velocity from its last command (behavior.cpp)
 
 }  // namespace musashi_behavior

@@ -24,6 +24,8 @@ CONDITIONS = {
     'real': ['--noise-pos', '0.08', '--noise-ball', '0.15', '--ball-drop', '0.15',
              '--obs-delay', '3', '--cmd-delay', '2', '--kick-err', '4'],
     'delay': ['--obs-delay', '3', '--cmd-delay', '2'],
+    'odelay': ['--obs-delay', '3'],
+    'cdelay': ['--cmd-delay', '2'],
     'noise': ['--noise-pos', '0.08', '--noise-ball', '0.15', '--ball-drop', '0.15', '--kick-err', '4'],
 }
 
