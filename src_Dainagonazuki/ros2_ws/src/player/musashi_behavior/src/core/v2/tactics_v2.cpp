@@ -95,7 +95,8 @@ double kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);  // 1 = average the restart bal
 double kPassEdge = tun("V2_PASS_EDGE", -0.5);     // pass spots kept this far inside the lines (-0.5 = up to 0.5 m outside)
 double kSpaceKick = tun("V2_SPACE_KICK", 0.0);    // 1 = when forced to let go, roll it into space a mate gets first
 double kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);  // least seconds to spare for that space kick
-double kSupportBack = tun("V2_SUPPORT_BACK", 1.0);  // supporters may stand this far behind the ball [m]
+double kSupportBack = tun("V2_SUPPORT_BACK", 1.0);
+double kShieldMate = tun("V2_SHIELD_MATE", 0.0);  // >0: while shielding, face a free mate within this angle [rad] of "away"  // supporters may stand this far behind the ball [m]
 double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
 double kSupportW = tun("V2_SUPPORT_W", 0.1);   // how strongly that distance is kept  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
@@ -156,6 +157,7 @@ void v2_reload_tunables()
   kSpaceKick = tun("V2_SPACE_KICK", 0.0);
   kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);
   kSupportBack = tun("V2_SUPPORT_BACK", 1.0);
+  kShieldMate = tun("V2_SHIELD_MATE", 0.0);
   kSupportD = tun("V2_SUPPORT_D", 4.0);
   kSupportW = tun("V2_SUPPORT_W", 0.1);
 }
@@ -1407,6 +1409,20 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
       const double away = (w.me - (w.opps[near_k] + v * kTmLat)).angle();
       // face away from it, leaning towards where we go (a shield that still moves on)
       face = away + 0.5 * angdiff(best_dir, away);
+      if (kShieldMate > 0.0) {
+        // still shielding, but turn the back so that a free mate is in front of the
+        // kicker: then the pass needs no turn, which a glued opponent would block
+        double best_m = -0.5;
+        for (const auto & m : w.field) {
+          if (m.me) {continue;}
+          const double len = v2dist(w.me, m.p);
+          if (len < 1.5 || len > 9.0) {continue;}
+          const double ang = (m.p - w.me).angle();
+          if (std::fabs(angdiff(ang, away)) > kShieldMate) {continue;}
+          const double mg = std::min(pass_margin(w, w.me, m.p), opp_time(w, m.p) - roll_time(kKickSpeed * 2.0, len));
+          if (mg > best_m) {best_m = mg; face = ang;}
+        }
+      }
     }
     const V2Vec target = out_of_opp_goal_area(w, w.me + v2polar(1.0, best_dir));
     v2GoTo(data, w, target, face, kDribbleV, false);
