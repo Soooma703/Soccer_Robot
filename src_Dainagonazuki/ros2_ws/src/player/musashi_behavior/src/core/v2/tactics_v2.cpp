@@ -29,7 +29,7 @@ namespace
 
 constexpr double kRobotR = 0.26;         // robot body radius [m]
 const double kVmax = MAX_VELOCITY;     // 2.0 m/s, same as Ver1
-const double kOppSpeed = 0.9 * MAX_VELOCITY;        // assumed opponent speed for time estimates
+double kOppSpeed = 0.9 * MAX_VELOCITY;  // assumed opponent speed for time estimates (V2_OPP_SPEED)
 constexpr double kPi = M_PI;
 // Tunables. Defaults are the tuned values; V2_<NAME> environment variables
 // override them for parameter sweeps in the arena.
@@ -178,6 +178,7 @@ void v2_reload_tunables()
   kReceiveV = tun("V2_RECEIVE_V", 1.0);
   kFront = tun("V2_FRONT", 0.0);
   kMeet = tun("V2_MEET", 0.0);
+  kOppSpeed = tun("V2_OPP_SPEED", 0.9 * MAX_VELOCITY);
   kOppAcc = tun("V2_OPP_ACC", 0.0);
   kOppVmax = tun("V2_OPP_VMAX", 3.0);
   kCommit = tun("V2_COMMIT", 0.0);
