@@ -90,9 +90,11 @@ double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
 double kGkSlow = tun("V2_GK_SLOW", 1.0);
 double kCmdRamp = tun("V2_CMD_RAMP", 1.0);
 double kHoldOff = tun("V2_HOLD_OFF", 1.0);
-double kApproachTm = tun("V2_APPROACH_TM", 0.0);
-double kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);
-double kPassEdge = tun("V2_PASS_EDGE", -0.5);  // pass spots kept this far inside the lines (-0.5 = up to 0.5 m outside)  // 1 = average the restart ball, move threshold 0.8 m  // >0: go straight for the ball when they are within this many seconds of it
+double kApproachTm = tun("V2_APPROACH_TM", 0.0);  // >0: go straight for the ball when they are within this many seconds of it
+double kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);  // 1 = average the restart ball, move threshold 0.8 m
+double kPassEdge = tun("V2_PASS_EDGE", -0.5);     // pass spots kept this far inside the lines (-0.5 = up to 0.5 m outside)
+double kSpaceKick = tun("V2_SPACE_KICK", 0.0);    // 1 = when forced to let go, roll it into space a mate gets first
+double kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);  // least seconds to spare for that space kick
 double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
 double kSupportW = tun("V2_SUPPORT_W", 0.1);   // how strongly that distance is kept  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
@@ -150,6 +152,8 @@ void v2_reload_tunables()
   kApproachTm = tun("V2_APPROACH_TM", 0.0);
   kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);
   kPassEdge = tun("V2_PASS_EDGE", -0.5);
+  kSpaceKick = tun("V2_SPACE_KICK", 0.0);
+  kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);
   kSupportD = tun("V2_SUPPORT_D", 4.0);
   kSupportW = tun("V2_SUPPORT_W", 0.1);
 }
@@ -518,6 +522,38 @@ TmPass tm_best_pass(const V2World & w, double heading)
           0.6 * eval_shot(w, pt).prob - 0.05 * turn_t;
         if (margin > kTmPass && value > best.value) {
           best.ok = true; best.pt = pt; best.power = pw; best.margin = margin; best.value = value;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// Must let go and no mate is free: instead of a full-power clearance (it mostly
+// went out or to them), roll the ball softly into the space a mate reaches before
+// any opponent. Margin = their time to the spot - max(ball time, our quickest mate).
+TmPass tm_space_kick(const V2World & w, double heading)
+{
+  TmPass best;
+  for (int a = 0; a < 16; ++a) {
+    const double ang = a * kPi / 8.0;
+    for (double len : {2.5, 3.5, 5.0, 6.5}) {
+      const V2Vec pt = w.me + v2polar(len, ang);
+      if (std::fabs(pt.x) > w.L / 2.0 - 0.8 || std::fabs(pt.y) > w.W / 2.0 - 0.8) {continue;}
+      if (in_own_penalty(w, pt, 0.5)) {continue;}
+      const double turn = std::fabs(angdiff(ang, heading));
+      const double turn_t = turn / 2.25 + 0.1;
+      for (int pw = 1; pw <= 3; ++pw) {
+        const double v0 = kKickSpeed * pw;
+        const double v_end2 = v0 * v0 - 2.0 * kBallDecel * len;
+        if (v_end2 < 0.25 || std::sqrt(v_end2) > kArriveMax) {continue;}
+        const double tb = turn_t + roll_time(v0, len);
+        const double lane = pass_margin(w, w.me, pt, v0) - turn_t;
+        const double recv = opp_time(w, pt) - std::max(tb, mate_time(w, pt, w.me));
+        const double margin = std::min(lane, recv);
+        const double value = clampd(margin, -1.0, 1.5) + 0.04 * (pt.x - w.me.x) - 0.05 * turn_t;
+        if (value > best.value) {
+          best.ok = margin > kSpaceKickMin; best.pt = pt; best.power = pw; best.margin = margin; best.value = value;
         }
       }
     }
@@ -1307,7 +1343,14 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     const double tol = kTurnCost > 0.5 ? clampd(std::atan2(0.35, v2dist(w.me, pass_pt)), 0.06, 0.25) : 0.06;
     commit(2, (pass_pt - w.me).angle(), tol, pass_pw);
   } else if (must_release) {
-    if (shot.prob > 0.02) {commit(1, soft_aim(shot.aim), std::max(0.03, shot.gap / 4.0), shot_power());}
+    // a hopeful long shot (2-8 %) mostly went wide for their goal kick: roll it
+    // into space for a mate first, if there is such space
+    const TmPass sk = kSpaceKick > 0.5 && shot.prob <= kShootProb ? tm_space_kick(w, w.heading) : TmPass();
+    if (sk.ok) {
+      const double tol = clampd(std::atan2(0.5, v2dist(w.me, sk.pt)), 0.08, 0.3);
+      commit(2, (sk.pt - w.me).angle(), tol, sk.power);
+    }
+    else if (shot.prob > 0.02) {commit(1, soft_aim(shot.aim), std::max(0.03, shot.gap / 4.0), shot_power());}
     else {commit(3, free_dir(w, (goal - w.me).angle()), 0.15, KICKER_MAX_POWER);}
   }
   if (std::getenv("V2_DEBUG")) {
