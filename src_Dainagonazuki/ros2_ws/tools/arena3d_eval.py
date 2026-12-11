@@ -130,6 +130,7 @@ def summarise(rows):
             'outs': round(mean(lambda r: r['outs'][r['ia']]), 1),
             'hard': round(mean(lambda r: r['hard'][r['ia']]), 1),
             'opp_hard': round(mean(lambda r: r['hard'][r['ib']]), 1),
+            'opp_steal': round(mean(lambda r: r.get('steals', [0, 0])[r['ib']]), 1),
         }
         P = {k: sum(r['poss'][k] for r in rs) for k in rs[0]['poss']}
         n_p = max(1, P['n'])

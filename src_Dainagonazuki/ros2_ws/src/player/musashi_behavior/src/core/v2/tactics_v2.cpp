@@ -96,7 +96,12 @@ double kPassEdge = tun("V2_PASS_EDGE", -0.5);     // pass spots kept this far in
 double kSpaceKick = tun("V2_SPACE_KICK", 0.0);    // 1 = when forced to let go, roll it into space a mate gets first
 double kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);  // least seconds to spare for that space kick
 double kSupportBack = tun("V2_SUPPORT_BACK", 1.0);
-double kShieldMate = tun("V2_SHIELD_MATE", 0.0);  // >0: while shielding, face a free mate within this angle [rad] of "away"  // supporters may stand this far behind the ball [m]
+double kDribbleEdge = tun("V2_DRIBBLE_EDGE", 0.5);  // space dribble keeps 1 m ahead this far inside the lines [m]
+double kShieldMate = tun("V2_SHIELD_MATE", 0.0);
+double kBallFit = tun("V2_BALL_FIT", 0.0);
+double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);  // >0: the Supporter presses their holder too, within this distance of our goal [m]
+double kAimRelax = tun("V2_AIM_RELAX", 3.0);   // after 1.5 s of turning, accept this many times the aim tolerance
+double kKickOmega = tun("V2_KICK_OMEGA", 0.0);  // >0: kick only while turning slower than this [rad/s]  // 1 = ball velocity from a line fit over 0.4 s of own sightings  // >0: while shielding, face a free mate within this angle [rad] of "away"  // supporters may stand this far behind the ball [m]
 double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
 double kSupportW = tun("V2_SUPPORT_W", 0.1);   // how strongly that distance is kept  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
@@ -158,6 +163,11 @@ void v2_reload_tunables()
   kSpaceKickMin = tun("V2_SPACE_KICK_MIN", -0.2);
   kSupportBack = tun("V2_SUPPORT_BACK", 1.0);
   kShieldMate = tun("V2_SHIELD_MATE", 0.0);
+  kBallFit = tun("V2_BALL_FIT", 0.0);
+  kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
+  kAimRelax = tun("V2_AIM_RELAX", 3.0);
+  kKickOmega = tun("V2_KICK_OMEGA", 0.0);
+  kDribbleEdge = tun("V2_DRIBBLE_EDGE", 0.5);
   kSupportD = tun("V2_SUPPORT_D", 4.0);
   kSupportW = tun("V2_SUPPORT_W", 0.1);
 }
@@ -878,6 +888,54 @@ void Behavior::v2Run(Data & data)
     w.ball_vel = (fresh && v2dist(raw_vel, v2.ball_vel_raw) < 1.5) ?
       v2.ball_vel_raw * 0.5 + raw_vel * 0.5 : raw_vel;
     v2.ball_vel_raw = w.ball_vel;
+    if (kBallFit > 0.5) {
+      // A noisy far ball gives a velocity that swings by +-15 deg every frame, and
+      // the intercept point jumps around. Fit a straight line through the last
+      // sightings instead (0.4 s), and start again when the ball leaves the line
+      // (kicked, bounced, stopped by a robot).
+      auto & n = v2.bh_n;
+      if (n > 0) {
+        // where the fit says the ball is now
+        double st = 0, sx = 0, sy = 0, stt = 0, stx = 0, sty = 0;
+        for (int k = 0; k < n; ++k) {
+          const double t = (v2.bh_t[k] - w.now) / 1000.0;
+          st += t; sx += v2.bh_x[k]; sy += v2.bh_y[k]; stt += t * t; stx += t * v2.bh_x[k]; sty += t * v2.bh_y[k];
+        }
+        const double den = n * stt - st * st;
+        double vx = 0, vy = 0;
+        if (n >= 3 && den > 1e-9) {vx = (n * stx - st * sx) / den; vy = (n * sty - st * sy) / den;}
+        const double px = (sx - vx * st) / n, py = (sy - vy * st) / n;
+        const double dist_me = v2dist(w.ball, w.me);
+        const double tol = 0.5 + 0.12 * dist_me;   // what the noise can explain
+        if (std::hypot(w.ball.x - px, w.ball.y - py) > tol || w.now - v2.bh_t[n - 1] > 300.0) {n = 0;}
+      }
+      // drop samples older than 0.4 s, keep at most 12
+      int keep = 0;
+      for (int k = 0; k < n; ++k) {
+        if (w.now - v2.bh_t[k] <= 400.0) {
+          v2.bh_t[keep] = v2.bh_t[k]; v2.bh_x[keep] = v2.bh_x[k]; v2.bh_y[keep] = v2.bh_y[k]; ++keep;
+        }
+      }
+      n = keep;
+      if (n == 12) {
+        for (int k = 1; k < 12; ++k) {v2.bh_t[k - 1] = v2.bh_t[k]; v2.bh_x[k - 1] = v2.bh_x[k]; v2.bh_y[k - 1] = v2.bh_y[k];}
+        n = 11;
+      }
+      v2.bh_t[n] = w.now; v2.bh_x[n] = w.ball.x; v2.bh_y[n] = w.ball.y; ++n;
+      if (n >= 4 && data.haveBall == 0) {
+        double st = 0, sx = 0, sy = 0, stt = 0, stx = 0, sty = 0;
+        for (int k = 0; k < n; ++k) {
+          const double t = (v2.bh_t[k] - w.now) / 1000.0;
+          st += t; sx += v2.bh_x[k]; sy += v2.bh_y[k]; stt += t * t; stx += t * v2.bh_x[k]; sty += t * v2.bh_y[k];
+        }
+        const double den = n * stt - st * st;
+        if (den > 1e-9) {
+          const double vx = (n * stx - st * sx) / den, vy = (n * sty - st * sy) / den;
+          w.ball_vel = V2Vec(vx, vy);
+          w.ball = V2Vec((sx - vx * st) / n, (sy - vy * st) / n);
+        }
+      }
+    }
     // what we see is old: look where the ball is now (not for a ball we hold)
     if (data.haveBall == 0 && w.ball_vel.norm() > 0.5) {
       w.ball = ball_at(w.ball, w.ball_vel, kLatency);
@@ -1059,6 +1117,15 @@ void Behavior::v2FieldPlayer(Data & data, const V2World & w)
           }
         default:  // Supporter
           if (phase == Ours) {return support_spot(w, v2, attacker_pos);}
+          if (kDoublePress > 0.0 && phase == Theirs && v2dist(w.ball, own_goal(w)) < kDoublePress) {
+            // second presser: Ver1 wins balls by putting two robots on the holder.
+            // Stand beside the ball on the goal side, away from our first presser,
+            // so the holder can neither turn nor dribble towards our goal.
+            const V2Vec g = (own_goal(w) - w.ball).unit();
+            const V2Vec a = w.ball + (g * 0.5 + g.perp() * 0.87) * 0.95;
+            const V2Vec b = w.ball + (g * 0.5 - g.perp() * 0.87) * 0.95;
+            return out_of_own_penalty(w, v2dist(a, attacker_pos) > v2dist(b, attacker_pos) ? a : b);
+          }
           if (!blocks.empty()) {return out_of_own_penalty(w, blocks[0]);}
           if (phase == Theirs && !dl.empty()) {return out_of_own_penalty(w, mark_point(w, dl[0].p));}
           {
@@ -1210,6 +1277,9 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
 
   // a committed kick: turn to the aim, then kick
   if (v2.kick_mode != 0) {
+    // for the logs: the aim, at a distance equal to the kick mode (1 shot, 2 pass, 3 clear)
+    data.moveto_position.x = w.me.x + v2.kick_mode * std::cos(v2.aim_heading);
+    data.moveto_position.y = w.me.y + v2.kick_mode * std::sin(v2.aim_heading);
     // heading by the time the command acts (we are still turning)
     const double err = angdiff(v2.aim_heading, w.heading + data.odometry.omega * kLatency);
     const double since = (w.now - v2.kick_since) / 1000.0;
@@ -1218,7 +1288,8 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     // charged kicker instead of wasting the kick
     const bool settled = held_s >= kKickSettle;
     const bool charged = kKickGate < 0.5 || w.now - v2.kicked_at > KICKER_WAIT_TIME + 100.0;
-    if ((std::fabs(err) < v2.aim_tol || (since > 1.5 && std::fabs(err) < 3.0 * v2.aim_tol)) &&
+    const bool steady = kKickOmega <= 0.0 || std::fabs(data.odometry.omega) < kKickOmega;
+    if ((std::fabs(err) < v2.aim_tol || (since > 1.5 && std::fabs(err) < kAimRelax * v2.aim_tol)) && steady &&
       settled && charged)
     {
       v2Kick(data, v2.kick_power);
@@ -1266,7 +1337,7 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     // feet pass, or a lead pass into the space in front of the receiver
     const V2Vec fwd = (goal - m.p).unit();
     for (int k = 0; k < 2; ++k) {
-      const V2Vec pt = in_field(w, m.p + fwd * (0.8 * k), -0.5);
+      const V2Vec pt = in_field(w, m.p + fwd * (0.8 * k), kPassEdge);
       int pw = pass_power(v2dist(w.me, pt));
       const double margin = kPassPow > 0.5 ? best_pass(w, w.me, pt, &pw) : pass_margin(w, w.me, pt);
       // the kick waits for the turn: a pass behind me costs time the pressing
@@ -1312,7 +1383,7 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
       if (len0 < 1.5 || len0 > 10.0) {continue;}
       const V2Vec fwd = (goal - m.p).unit();
       for (int k = 0; k < 3; ++k) {
-        const V2Vec pt = in_field(w, m.p + fwd * (0.7 * k), -0.5);
+        const V2Vec pt = in_field(w, m.p + fwd * (0.7 * k), kPassEdge);
         const double len = v2dist(w.me, pt);
         const double margin = pass_margin(w, w.me, pt);
         const double p_ok = sigmoid((margin - 0.1) / kPassSoft) * std::exp(-std::pow(len / 12.0, 2.0)) *
@@ -1384,7 +1455,7 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     for (int k = 0; k < 24; ++k) {
       const double a = k * 15.0 * kPi / 180.0;
       const V2Vec end = w.me + v2polar(1.0, a);
-      if (std::fabs(end.y) > w.W / 2.0 - 0.5 || std::fabs(end.x) > w.L / 2.0 - 0.5) {continue;}
+      if (std::fabs(end.y) > w.W / 2.0 - kDribbleEdge || std::fabs(end.x) > w.L / 2.0 - kDribbleEdge) {continue;}
       if (end.x > w.L / 2.0 - w.ga_d - 0.3 && std::fabs(end.y) < w.ga_w / 2.0 + 0.3) {continue;}
       if (in_own_penalty(w, end, 0.2)) {continue;}
       const double spare = opp_time(w, end + v2polar(0.285, a)) - 1.0 / kDribbleV;

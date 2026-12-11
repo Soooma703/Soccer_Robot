@@ -105,6 +105,7 @@ struct Stats
   int passes_cut[2]{0, 0};      // the next robot to touch the ball was an opponent
   int passes_out[2]{0, 0};
   double possession[2]{0, 0};   // a robot of the team holds the ball
+  int steals[2]{0, 0};          // the team got the ball in its mouth after the other team held it (open play)
   double control[2]{0, 0};      // the team touched the ball last
   double play_time{0};
   double ball_x_sum{0};
@@ -343,6 +344,7 @@ int main(int argc, char ** argv)
   bool restart_live = false;      // the restart taker has not kicked yet
   bool restart_touched = false;   // the restart taker has touched the ball
   int last_touch = -1;            // robot index
+  int last_hold_team = -1;        // for steals
   int last_kick_robot = -1;       // an open pass / shot waiting for its outcome
   bool last_kick_shot = false;
   double last_kick_t = 0.0;
@@ -671,10 +673,16 @@ int main(int argc, char ** argv)
       r.touching = tch;
       if (tch) {last_touch = i;}
     }
+    if (!in_play) {last_hold_team = -1;}
     if (in_play) {
       st.play_time += dt;
       st.ball_x_sum += bx * dt;
-      if (holder >= 0) {st.possession[robots[holder].team] += dt;}
+      if (holder >= 0) {
+        st.possession[robots[holder].team] += dt;
+        const int ht = robots[holder].team;
+        if (last_hold_team >= 0 && last_hold_team != ht) {st.steals[ht]++;}
+        last_hold_team = ht;
+      }
       if (last_touch >= 0) {st.control[robots[last_touch].team] += dt;}
     }
 
@@ -763,7 +771,7 @@ int main(int argc, char ** argv)
     "\"touches\":[%d,%d],\"gains\":[%d,%d],\"restart_fouls\":[%d,%d],\"restart_touches\":[%d,%d],\"first_touch\":[%.1f,%.1f],"
     "\"ball_x_mean\":%.3f,\"play_time\":%.1f,\"contacts\":%d,\"hard\":[%d,%d],"
     "\"chain_max\":[%d,%d],\"chains3\":[%d,%d],\"shot_dist\":[%.2f,%.2f],"
-    "\"outs\":[%d,%d],\"restarts\":[%d,%d],\"max_ball_z\":%.2f}\n",
+    "\"outs\":[%d,%d],\"restarts\":[%d,%d],\"steals\":[%d,%d],\"max_ball_z\":%.2f}\n",
     blue.c_str(), magenta.c_str(), seed, duration, st.goals[0], st.goals[1], st.shots[0], st.shots[1],
     st.kicks[0], st.kicks[1], st.lofted[0], st.lofted[1], st.passes[0], st.passes[1], st.passes_ok[0],
     st.passes_ok[1], st.passes_cut[0], st.passes_cut[1], st.passes_out[0], st.passes_out[1],
@@ -772,6 +780,6 @@ int main(int argc, char ** argv)
     st.first_touch[0], st.first_touch[1], st.ball_x_sum / pt, st.play_time, st.contacts, st.hard[0],
     st.hard[1], st.chain_max[0], st.chain_max[1], st.chains3[0], st.chains3[1],
     st.shot_dist_sum[0] / std::max(1, st.shots[0]), st.shot_dist_sum[1] / std::max(1, st.shots[1]),
-    st.outs[0], st.outs[1], st.restarts[0], st.restarts[1], st.max_ball_z);
+    st.outs[0], st.outs[1], st.restarts[0], st.restarts[1], st.steals[0], st.steals[1], st.max_ball_z);
   return 0;
 }

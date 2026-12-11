@@ -94,6 +94,11 @@ struct V2Memory
   V2Vec ball_vel;
   double ball_time{-1e9};
   V2Vec ball_vel_raw;   // smoothed measured velocity
+  // own ball sightings for a straight-line fit (V2_BALL_FIT)
+  double bh_t[12]{};
+  double bh_x[12]{};
+  double bh_y[12]{};
+  int bh_n{0};
   // score kept from restarts (for the playing-with-people mode)
   int last_action{-1};
   int kickoffs_seen{0};
