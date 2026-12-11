@@ -89,7 +89,9 @@ double kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
 double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
 double kGkSlow = tun("V2_GK_SLOW", 1.0);
 double kCmdRamp = tun("V2_CMD_RAMP", 1.0);
-double kHoldOff = tun("V2_HOLD_OFF", 1.0);  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
+double kHoldOff = tun("V2_HOLD_OFF", 1.0);
+double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
+double kSupportW = tun("V2_SUPPORT_W", 0.1);   // how strongly that distance is kept  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
 
 // Re-read the V2_* variables (the arena sets them per team after fork()).
@@ -142,6 +144,8 @@ void v2_reload_tunables()
   kGkSlow = tun("V2_GK_SLOW", 1.0);
   kCmdRamp = tun("V2_CMD_RAMP", 1.0);
   kHoldOff = tun("V2_HOLD_OFF", 1.0);
+  kSupportD = tun("V2_SUPPORT_D", 4.0);
+  kSupportW = tun("V2_SUPPORT_W", 0.1);
 }
 
 bool v2_cmd_ramp() {return kCmdRamp > 0.5;}
@@ -592,7 +596,7 @@ V2Vec support_spot(const V2World & w, const V2Memory & m, const V2Vec & avoid_fr
           // seconds to spare for a ball played here now: the lane and the reception
           const double tb = roll_time(std::min(kKickSpeed * 5.0, std::sqrt(4.0 + 2.0 * kBallDecel * d)), d) + 0.3;
           const double recv = clampd(opp_time(w, p) - tb, -1.0, 1.5);
-          s = 1.0 * shot + 0.6 * lane + 0.6 * recv - 0.1 * std::fabs(d - 4.0) + 0.04 * dx;
+          s = 1.0 * shot + 0.6 * lane + 0.6 * recv - kSupportW * std::fabs(d - kSupportD) + 0.04 * dx;
         }
         if (kFaceCone > 0.0) {s += kFaceCone * clampd((v2dot((p - w.ball).unit(), face) - 0.75) / 0.25, -1.0, 1.0);}
       }
