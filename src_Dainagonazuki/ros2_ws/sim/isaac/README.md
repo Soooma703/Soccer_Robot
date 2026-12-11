@@ -34,3 +34,10 @@ so it is kept only for single-robot studies (`bench_10robots.py`).
 | Roller physics, CPU, 240 Hz | 1.7 | 0.03 | - | - | - | - |
 | Roller physics, primitive collisions, 120 Hz, GPU | 2.2 | 0.04 | 28 % | 19 % | 1.9 GB | 5.4 GB |
 | One body per robot, 120 Hz, Fabric, 1/40 s frames | 37.8 | 0.95 | 54 % | 34 % | 2.0 GB | 5.4 GB |
+
+## Spectator stands (looks only)
+
+`isaac_5v5.py --venue full|stands|off` (default `full`) adds RoboCup-style stands around the
+field from `venue_builder.py`: no colliders, a few meshes, spectators as one PointInstancer.
+`--crowd 0.3` thins the crowd. `python preview_venue.py` draws the layout without Isaac Sim.
+Design notes (Japanese): `../../docs/観客席設計.md`.
