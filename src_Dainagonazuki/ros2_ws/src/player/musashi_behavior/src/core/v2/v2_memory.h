@@ -120,6 +120,7 @@ struct V2Memory
   double setplay_start{0.0};
   bool setplay_ball_valid{false};
   V2Vec setplay_ball;
+  int setplay_samples{0};       // sightings averaged into setplay_ball
   int setplay_moved_n{0};       // cycles in a row the ball looked moved (one noisy sighting is not enough)
   // dribble direction (smoothed)
   bool dribble_valid{false};

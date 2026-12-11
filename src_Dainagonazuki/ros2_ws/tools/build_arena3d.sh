@@ -12,9 +12,11 @@ MJLIB="$(ls "$MJ"/libmujoco.so* | head -1)"
 mkdir -p "$OUT/obj"
 FLAGS="-std=c++17 -O2 -g -fPIC -I$B/include -I$B/src -I$G"
 SRCS=$(find "$B/src/core" -name '*.cpp'; echo "$B/src/world_io.cpp")
+# newest header: any header change rebuilds everything (struct layouts are shared)
+HDR=$(find "$B/src" "$B/include" -name '*.h' -o -name '*.hpp' | xargs ls -t | head -1)
 for f in $SRCS; do
   o="$OUT/obj/$(echo "${f#$B/}" | tr / _).o"
-  if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$B/src/core/behavior.h" -nt "$o" ]; then
+  if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$HDR" -nt "$o" ]; then
     echo "g++ $FLAGS -w -DMUSASHI_BEHAVIOR_CORE -c $f -o $o"
   fi
 done | xargs -r -P"$(nproc)" -I{} sh -c '{}'

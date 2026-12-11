@@ -90,6 +90,9 @@ double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
 double kGkSlow = tun("V2_GK_SLOW", 1.0);
 double kCmdRamp = tun("V2_CMD_RAMP", 1.0);
 double kHoldOff = tun("V2_HOLD_OFF", 1.0);
+double kApproachTm = tun("V2_APPROACH_TM", 0.0);
+double kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);
+double kPassEdge = tun("V2_PASS_EDGE", -0.5);  // pass spots kept this far inside the lines (-0.5 = up to 0.5 m outside)  // 1 = average the restart ball, move threshold 0.8 m  // >0: go straight for the ball when they are within this many seconds of it
 double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
 double kSupportW = tun("V2_SUPPORT_W", 0.1);   // how strongly that distance is kept  // 1 = keep the MSL distance at the opponents' restarts until the ball moves  // 1 = accelerate from the last command, not the lagging measured speed   // 1 = the goalie also blocks slow balls rolling to the line  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
@@ -144,6 +147,9 @@ void v2_reload_tunables()
   kGkSlow = tun("V2_GK_SLOW", 1.0);
   kCmdRamp = tun("V2_CMD_RAMP", 1.0);
   kHoldOff = tun("V2_HOLD_OFF", 1.0);
+  kApproachTm = tun("V2_APPROACH_TM", 0.0);
+  kSetplayAvg = tun("V2_SETPLAY_AVG", 1.0);
+  kPassEdge = tun("V2_PASS_EDGE", -0.5);
   kSupportD = tun("V2_SUPPORT_D", 4.0);
   kSupportW = tun("V2_SUPPORT_W", 0.1);
 }
@@ -495,7 +501,7 @@ TmPass tm_best_pass(const V2World & w, double heading)
     const V2Vec cand[6] = {m.p, m.p + fwd * 0.8, m.p + fwd * 1.6,
       m.p + v2polar(0.8, fwd.angle() + 0.9), m.p + v2polar(0.8, fwd.angle() - 0.9), m.p - fwd * 0.6};
     for (const auto & c : cand) {
-      const V2Vec pt = in_field(w, c, -0.5);
+      const V2Vec pt = in_field(w, c, kPassEdge);
       const double len = v2dist(w.me, pt);
       if (len < 1.2 || len > 10.0) {continue;}
       const double turn = std::fabs(angdiff((pt - w.me).angle(), heading));
@@ -731,13 +737,23 @@ void Behavior::v2SetPlayExit(Data & data)
     v2.setplay_ball_valid = seen;
     v2.setplay_ball = b;
     v2.setplay_moved_n = 0;
+    v2.setplay_samples = seen ? 1 : 0;
     return;
   }
   if (!v2.setplay_ball_valid && seen) {
     v2.setplay_ball_valid = true;
     v2.setplay_ball = b;
+    v2.setplay_samples = 1;
   }
-  const bool moved_now = v2.setplay_ball_valid && seen && v2dist(b, v2.setplay_ball) > 0.5;
+  // a far ball is seen with half a metre of noise: compare with the average of the
+  // sightings so far, not with one of them
+  const double moved_d = kSetplayAvg > 0.5 ? 0.8 : 0.5;
+  const bool moved_now = v2.setplay_ball_valid && seen && v2dist(b, v2.setplay_ball) > moved_d;
+  if (kSetplayAvg > 0.5 && seen && !moved_now && v2.setplay_samples > 0) {
+    const int n = std::min(v2.setplay_samples, 30);
+    v2.setplay_ball = (v2.setplay_ball * n + b) * (1.0 / (n + 1));
+    ++v2.setplay_samples;
+  }
   if (seen) {v2.setplay_moved_n = moved_now ? v2.setplay_moved_n + 1 : 0;}
   // with V2_HOLD_OFF, one noisy sighting must not end the opponents' restart
   const bool moved = moved_now && (kHoldOff < 0.5 || v2.setplay_moved_n >= 3);
@@ -1075,7 +1091,13 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     const V2Vec rel = bp - w.me;
     const double d = rel.norm();
     const V2Vec D = (goal - bp).unit();
-    const bool contested = nearest_opp(w, bp) < 0.7;
+    bool contested = nearest_opp(w, bp) < 0.7;
+    if (kApproachTm > 0.0) {
+      // no time to walk round the ball: if they can reach it within kApproachTm s
+      // of us, take it from whatever side we are on (the space dribble turns us later)
+      const double mine = d / kVmax + 0.1;
+      if (opp_time(w, bp) - mine < kApproachTm) {contested = true;}
+    }
     if (kReceive > 0.5 && w.ball_vel.norm() > 1.0 && v2dot(w.ball_vel, w.me - w.ball) > 0.0) {
       // the ball is coming at me (a pass): step onto its line and face it, so it
       // rolls straight into the mouth; chasing it sideways makes it bounce off
