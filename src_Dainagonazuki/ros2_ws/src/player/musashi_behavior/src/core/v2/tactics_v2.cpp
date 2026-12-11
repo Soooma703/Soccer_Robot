@@ -103,6 +103,7 @@ double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
 double kReceiveV = tun("V2_RECEIVE_V", 1.0);
 double kFront = tun("V2_FRONT", 0.0);
 double kMeet = tun("V2_MEET", 0.0);
+double kOppSpeedPass = tun("V2_OPP_SPEED_PASS", 0.0);  // >0: opponent speed used only for pass safety [m/s]
 double kOppAcc = tun("V2_OPP_ACC", 0.0);   // >0: opponents accelerate at this rate [m/s^2] from their measured speed
 double kOppVmax = tun("V2_OPP_VMAX", 3.0);  // ... up to this speed [m/s]
 double kCommit = tun("V2_COMMIT", 0.0);  // >0: drive onto a close ball at this speed, without steering [m/s]    // >0: meet a pass when it is this close along its line [m]
@@ -179,6 +180,7 @@ void v2_reload_tunables()
   kFront = tun("V2_FRONT", 0.0);
   kMeet = tun("V2_MEET", 0.0);
   kOppSpeed = tun("V2_OPP_SPEED", 0.9 * MAX_VELOCITY);
+  kOppSpeedPass = tun("V2_OPP_SPEED_PASS", 0.0);
   kOppAcc = tun("V2_OPP_ACC", 0.0);
   kOppVmax = tun("V2_OPP_VMAX", 3.0);
   kCommit = tun("V2_COMMIT", 0.0);
@@ -352,9 +354,9 @@ double intercept(const V2Vec & from, const V2Vec & ball, const V2Vec & vel, V2Ve
 // V2_OPP_ACC 0: the old pessimistic model (already at 2.7 m/s). With an
 // acceleration (the robots reach about 3 m/s^2): measured Ver1 speeds are a median
 // 0.6 m/s and 1.7 m/s at the 95th percentile, so most are far from top speed.
-double opp_reach(double d, double v0)
+double opp_reach(double d, double v0, double spd = -1.0)
 {
-  if (kOppAcc <= 0.0) {return d / kOppSpeed;}
+  if (kOppAcc <= 0.0) {return d / (spd > 0.0 ? spd : kOppSpeed);}
   v0 = clampd(v0, 0.0, kOppVmax);
   const double t1 = (kOppVmax - v0) / kOppAcc;
   const double d1 = v0 * t1 + 0.5 * kOppAcc * t1 * t1;
@@ -392,7 +394,7 @@ double pass_margin(const V2World & w, const V2Vec & from, const V2Vec & to, doub
     // pessimistic on purpose: we do not see how opponents move, so assume they
     // are already running at full speed and react at once
     const double v_to = k < w.opp_vel.size() ? v2dot(w.opp_vel[k], (V2Vec(from + (to - from) * t) - o).unit()) : 0.0;
-    const double to_ = opp_reach(reach, v_to) + 0.2;
+    const double to_ = opp_reach(reach, v_to, kOppSpeedPass) + 0.2;
     margin = std::min(margin, to_ - tb);
   }
   return margin;
