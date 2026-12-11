@@ -102,6 +102,10 @@ double kBallFit = tun("V2_BALL_FIT", 0.0);
 double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
 double kReceiveV = tun("V2_RECEIVE_V", 1.0);
 double kFront = tun("V2_FRONT", 0.0);
+double kMeet = tun("V2_MEET", 0.0);
+double kCommit = tun("V2_COMMIT", 0.0);  // >0: drive onto a close ball at this speed, without steering [m/s]    // >0: meet a pass when it is this close along its line [m]
+double kMeetV = tun("V2_MEET_V", 1.0);  // ... at up to this speed [m/s]
+double kFrontRecv = tun("V2_FRONT_RECV", 0.0);  // 1 = a receiver fears only opponents that can get in front of it
 double kFrontShield = tun("V2_FRONT_SHIELD", 0.7);  // with V2_FRONT 2: turn the mouth away below this front threat [s]  // 1 = the holder fears only opponents that can get in front of its mouth  // meet balls faster than this on their line [m/s]
 double kReceiveD = tun("V2_RECEIVE_D", 1.5);  // ... when the line passes within this distance [m]  // >0: the Supporter presses their holder too, within this distance of our goal [m]
 double kAimRelax = tun("V2_AIM_RELAX", 3.0);   // after 1.5 s of turning, accept this many times the aim tolerance
@@ -171,6 +175,10 @@ void v2_reload_tunables()
   kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
   kReceiveV = tun("V2_RECEIVE_V", 1.0);
   kFront = tun("V2_FRONT", 0.0);
+  kMeet = tun("V2_MEET", 0.0);
+  kCommit = tun("V2_COMMIT", 0.0);
+  kMeetV = tun("V2_MEET_V", 1.0);
+  kFrontRecv = tun("V2_FRONT_RECV", 0.0);
   kFrontShield = tun("V2_FRONT_SHIELD", 0.7);
   kReceiveD = tun("V2_RECEIVE_D", 1.5);
   kAimRelax = tun("V2_AIM_RELAX", 3.0);
@@ -517,6 +525,8 @@ struct TmPass
 
 // The pass with the most seconds to spare: the lane (opponents vs ball, during the
 // turn and the roll) and the reception (opponents vs ball and receiver at the spot).
+double front_threat_at(const V2World & w, const V2Vec & me, double heading);
+
 TmPass tm_best_pass(const V2World & w, double heading)
 {
   TmPass best;
@@ -538,7 +548,9 @@ TmPass tm_best_pass(const V2World & w, double heading)
         if (v_end2 < 0.25 || std::sqrt(v_end2) > kArriveMax) {continue;}
         const double tb = turn_t + roll_time(v0, len);
         const double lane = pass_margin(w, w.me, pt, v0) - turn_t;
-        const double recv = opp_time(w, pt) - std::max(tb, mate_time(w, pt, w.me));
+        // the receiver faces the ball: only opponents that can get in front of it count
+        const double t_opp = kFrontRecv > 0.5 ? front_threat_at(w, pt, (w.me - pt).angle()) : opp_time(w, pt);
+        const double recv = t_opp - std::max(tb, mate_time(w, pt, w.me));
         const double margin = std::min(lane, recv);
         const double value = 0.5 * clampd(margin, -1.0, 1.5) + 0.03 * (pt.x - w.me.x) +
           0.6 * eval_shot(w, pt).prob - 0.05 * turn_t;
@@ -587,22 +599,22 @@ TmPass tm_space_kick(const V2World & w, double heading)
 // only to an opponent in FRONT of its mouth (within 45 deg of its heading): about
 // 12 % a second, against about 1 % for one at its side or back. So what counts is
 // when an opponent can stand in front of the ball, going round our body if needed.
-double front_threat(const V2World & w, double heading)
+double front_threat_at(const V2World & w, const V2Vec & me, double heading)
 {
   const V2Vec u = v2polar(1.0, heading);
-  const V2Vec front = w.me + u * (0.285 + 0.40);      // where a tackler stands
+  const V2Vec front = me + u * (0.285 + 0.40);      // where a tackler stands
   double t = 9.0;
   for (size_t k = 0; k < w.opps.size(); ++k) {
     const V2Vec v = k < w.opp_vel.size() ? w.opp_vel[k] : V2Vec();
     const V2Vec o = w.opps[k] + v * kTmLat;
-    const V2Vec rel = o - w.me;
+    const V2Vec rel = o - me;
     double path;
     if (v2dot(rel, u) > 0.3 * rel.norm()) {
       path = v2dist(o, front);                          // already on the front side
     } else {
       // round our body: via the shoulder on its side
       const double side = (u.x * rel.y - u.y * rel.x) > 0 ? 1.0 : -1.0;
-      const V2Vec shoulder = w.me + u.perp() * (side * 0.65) + u * 0.3;
+      const V2Vec shoulder = me + u.perp() * (side * 0.65) + u * 0.3;
       path = v2dist(o, shoulder) + v2dist(shoulder, front);
     }
     const double react = v2dot(v, (front - o).unit()) > 0.5 ? 0.0 : 0.15;
@@ -610,6 +622,8 @@ double front_threat(const V2World & w, double heading)
   }
   return std::max(0.0, t);
 }
+
+double front_threat(const V2World & w, double heading) {return front_threat_at(w, w.me, heading);}
 
 // Where an opponent's pass has the most time to spare: stand on that lane, near the
 // receiver, so the holder has fewer options and less time.
@@ -1248,6 +1262,13 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
       const double along = v2dot(w.me - w.ball, vh);
       const V2Vec c = w.ball + vh * std::max(0.3, along);
       if (v2dist(c, w.me) < kReceiveD) {
+        if (kMeet > 0.0 && along < kMeet && v2dist(c, w.me) < 0.3) {
+          // on the line and the ball is close: go and meet it. Contact table: a
+          // robot standing still keeps only ~40 % of the balls that reach its mouth,
+          // one driving onto the ball ~90 %.
+          v2GoTo(data, w, w.ball + vh * 0.285, (vh * -1.0).angle(), kMeetV, false);
+          return;
+        }
         v2GoTo(data, w, c + vh * 0.285, (vh * -1.0).angle(), kVmax, false);
         return;
       }
@@ -1288,6 +1309,19 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     }
     if (behind || contested || d < 0.45 || w.ball_vel.norm() > 1.5) {
       const double v = d > 1.2 ? kVmax : 0.9 + 0.9 * d;
+      const double face_err = std::fabs(angdiff(rel.angle(), w.heading));
+      if (kCommit > 0.0 && v2dist(w.me, w.ball) < 0.9 && face_err < 0.5) {
+        // last metre, mouth on the ball: drive in at a steady speed, no steering.
+        // Contact table: a robot that stops next to the ball keeps it ~40 % of the
+        // time, one that drives onto it ~90 %.
+        const V2Vec into = (w.ball - w.me).unit() * kCommit;
+        const V2Vec vb(std::cos(-w.heading) * into.x - std::sin(-w.heading) * into.y,
+          std::sin(-w.heading) * into.x + std::cos(-w.heading) * into.y);
+        move(vb.norm(), vb.angle(), clampd(4.0 * angdiff((w.ball - w.me).angle(), w.heading), -MAX_OMEGA, MAX_OMEGA));
+        data.moveto_position.x = w.ball.x;
+        data.moveto_position.y = w.ball.y;
+        return;
+      }
       v2GoTo(data, w, bp, rel.angle(), v, false);
     } else {
       V2Vec target = bp - D * 0.7;
