@@ -100,7 +100,9 @@ double kDribbleEdge = tun("V2_DRIBBLE_EDGE", 0.5);  // space dribble keeps 1 m a
 double kShieldMate = tun("V2_SHIELD_MATE", 0.0);
 double kBallFit = tun("V2_BALL_FIT", 0.0);
 double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
-double kReceiveV = tun("V2_RECEIVE_V", 1.0);  // meet balls faster than this on their line [m/s]
+double kReceiveV = tun("V2_RECEIVE_V", 1.0);
+double kFront = tun("V2_FRONT", 0.0);
+double kFrontShield = tun("V2_FRONT_SHIELD", 0.7);  // with V2_FRONT 2: turn the mouth away below this front threat [s]  // 1 = the holder fears only opponents that can get in front of its mouth  // meet balls faster than this on their line [m/s]
 double kReceiveD = tun("V2_RECEIVE_D", 1.5);  // ... when the line passes within this distance [m]  // >0: the Supporter presses their holder too, within this distance of our goal [m]
 double kAimRelax = tun("V2_AIM_RELAX", 3.0);   // after 1.5 s of turning, accept this many times the aim tolerance
 double kKickOmega = tun("V2_KICK_OMEGA", 0.0);  // >0: kick only while turning slower than this [rad/s]  // 1 = ball velocity from a line fit over 0.4 s of own sightings  // >0: while shielding, face a free mate within this angle [rad] of "away"  // supporters may stand this far behind the ball [m]
@@ -168,6 +170,8 @@ void v2_reload_tunables()
   kBallFit = tun("V2_BALL_FIT", 0.0);
   kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
   kReceiveV = tun("V2_RECEIVE_V", 1.0);
+  kFront = tun("V2_FRONT", 0.0);
+  kFrontShield = tun("V2_FRONT_SHIELD", 0.7);
   kReceiveD = tun("V2_RECEIVE_D", 1.5);
   kAimRelax = tun("V2_AIM_RELAX", 3.0);
   kKickOmega = tun("V2_KICK_OMEGA", 0.0);
@@ -577,6 +581,34 @@ TmPass tm_space_kick(const V2World & w, double heading)
     }
   }
   return best;
+}
+
+// Contact table (3D arena, 25k holding samples): the holder loses the ball almost
+// only to an opponent in FRONT of its mouth (within 45 deg of its heading): about
+// 12 % a second, against about 1 % for one at its side or back. So what counts is
+// when an opponent can stand in front of the ball, going round our body if needed.
+double front_threat(const V2World & w, double heading)
+{
+  const V2Vec u = v2polar(1.0, heading);
+  const V2Vec front = w.me + u * (0.285 + 0.40);      // where a tackler stands
+  double t = 9.0;
+  for (size_t k = 0; k < w.opps.size(); ++k) {
+    const V2Vec v = k < w.opp_vel.size() ? w.opp_vel[k] : V2Vec();
+    const V2Vec o = w.opps[k] + v * kTmLat;
+    const V2Vec rel = o - w.me;
+    double path;
+    if (v2dot(rel, u) > 0.3 * rel.norm()) {
+      path = v2dist(o, front);                          // already on the front side
+    } else {
+      // round our body: via the shoulder on its side
+      const double side = (u.x * rel.y - u.y * rel.x) > 0 ? 1.0 : -1.0;
+      const V2Vec shoulder = w.me + u.perp() * (side * 0.65) + u * 0.3;
+      path = v2dist(o, shoulder) + v2dist(shoulder, front);
+    }
+    const double react = v2dot(v, (front - o).unit()) > 0.5 ? 0.0 : 0.15;
+    t = std::min(t, std::max(0.0, path - 0.15) / kOppSpeed + react - kTmLat);
+  }
+  return std::max(0.0, t);
 }
 
 // Where an opponent's pass has the most time to spare: stand on that lane, near the
@@ -1323,6 +1355,7 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     const double tt = gap / std::max(0.3, closing);
     threat = std::min(threat, std::min(tt, gap / kOppSpeed + 0.6));
   }
+  if (kFront > 0.5) {threat = front_threat(w, w.heading);}
   const bool under_threat = kRelease > 0.0 && threat < kRelease;
   const TmPass tm_pass = kTm > 0.5 ? tm_best_pass(w, w.heading) : TmPass();
 
@@ -1413,7 +1446,7 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     }
   } else if (shot.prob > kShootProb || (d_goal < 6.0 && shot.gap > 4.0 * kPi / 180.0)) {
     commit(1, soft_aim(shot.aim), std::max(0.03, shot.gap / 4.0), shot_power());
-  } else if (kTm > 0.5 && std::min(threat, opp_time(w, w.me)) < kTmSafe && tm_pass.ok) {
+  } else if (kTm > 0.5 && (kFront > 0.5 ? threat : std::min(threat, opp_time(w, w.me))) < kTmSafe && tm_pass.ok) {
     // little time left on the ball: pass before they arrive, to the most time to spare
     const double tol = clampd(std::atan2(0.35, v2dist(w.me, tm_pass.pt)), 0.06, 0.25);
     commit(2, (tm_pass.pt - w.me).angle(), tol, tm_pass.power);
@@ -1518,8 +1551,20 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
   }
   v2.dribble_valid = true;
   v2.dribble_dir = best_dir;
+  double face = best_dir;
+  if (kFront > 1.5 && front_threat(w, best_dir) < kFrontShield) {
+    // someone can get in front of the mouth soon: turn the mouth to where nobody
+    // can get in front, still leaning towards the goal, and keep moving on
+    double best_f = -1e9;
+    for (int k = 0; k < 24; ++k) {
+      const double a = k * 15.0 * kPi / 180.0;
+      const double f = std::min(front_threat(w, a), 1.5) + 0.3 * std::cos(angdiff(a, gdir)) -
+        0.2 * std::fabs(angdiff(a, w.heading)) / kPi;
+      if (f > best_f) {best_f = f; face = a;}
+    }
+  }
   const V2Vec target = out_of_opp_goal_area(w, w.me + v2polar(1.0, best_dir));
-  v2GoTo(data, w, target, best_dir, 1.3, false);
+  v2GoTo(data, w, target, face, 1.3, false);
 }
 
 // ================================================================= goalie
