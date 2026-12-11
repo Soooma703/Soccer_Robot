@@ -85,7 +85,7 @@ double g_soft = 0.0;                            // handicap in effect this cycle
 double kKeepDecay = tun("V2_KEEP_DECAY", 0.85);  // holding on is worth less than moving the ball
 // 3D arena (MuJoCo), 2026-12-11
 double kGkPass = tun("V2_GK_PASS", 1.0);         // 1 = the goalie passes to an open mate instead of clearing
-double kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
+double kSpaceDribble = tun("V2_SPACE_DRIBBLE", 0.0);
 double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
 double kGkSlow = tun("V2_GK_SLOW", 1.0);
 double kCmdRamp = tun("V2_CMD_RAMP", 1.0);
@@ -99,7 +99,9 @@ double kSupportBack = tun("V2_SUPPORT_BACK", 1.0);
 double kDribbleEdge = tun("V2_DRIBBLE_EDGE", 0.5);  // space dribble keeps 1 m ahead this far inside the lines [m]
 double kShieldMate = tun("V2_SHIELD_MATE", 0.0);
 double kBallFit = tun("V2_BALL_FIT", 0.0);
-double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);  // >0: the Supporter presses their holder too, within this distance of our goal [m]
+double kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
+double kReceiveV = tun("V2_RECEIVE_V", 1.0);  // meet balls faster than this on their line [m/s]
+double kReceiveD = tun("V2_RECEIVE_D", 1.5);  // ... when the line passes within this distance [m]  // >0: the Supporter presses their holder too, within this distance of our goal [m]
 double kAimRelax = tun("V2_AIM_RELAX", 3.0);   // after 1.5 s of turning, accept this many times the aim tolerance
 double kKickOmega = tun("V2_KICK_OMEGA", 0.0);  // >0: kick only while turning slower than this [rad/s]  // 1 = ball velocity from a line fit over 0.4 s of own sightings  // >0: while shielding, face a free mate within this angle [rad] of "away"  // supporters may stand this far behind the ball [m]
 double kSupportD = tun("V2_SUPPORT_D", 4.0);   // preferred supporter distance from the ball [m]
@@ -151,7 +153,7 @@ void v2_reload_tunables()
   kAdapt = tun("V2_ADAPT", 0.0);
   kKeepDecay = tun("V2_KEEP_DECAY", 0.85);
   kGkPass = tun("V2_GK_PASS", 1.0);
-  kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
+  kSpaceDribble = tun("V2_SPACE_DRIBBLE", 0.0);
   kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
   kGkSlow = tun("V2_GK_SLOW", 1.0);
   kCmdRamp = tun("V2_CMD_RAMP", 1.0);
@@ -165,6 +167,8 @@ void v2_reload_tunables()
   kShieldMate = tun("V2_SHIELD_MATE", 0.0);
   kBallFit = tun("V2_BALL_FIT", 0.0);
   kDoublePress = tun("V2_DOUBLE_PRESS", 0.0);
+  kReceiveV = tun("V2_RECEIVE_V", 1.0);
+  kReceiveD = tun("V2_RECEIVE_D", 1.5);
   kAimRelax = tun("V2_AIM_RELAX", 3.0);
   kKickOmega = tun("V2_KICK_OMEGA", 0.0);
   kDribbleEdge = tun("V2_DRIBBLE_EDGE", 0.5);
@@ -1205,13 +1209,13 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
       const double mine = d / kVmax + 0.1;
       if (opp_time(w, bp) - mine < kApproachTm) {contested = true;}
     }
-    if (kReceive > 0.5 && w.ball_vel.norm() > 1.0 && v2dot(w.ball_vel, w.me - w.ball) > 0.0) {
+    if (kReceive > 0.5 && w.ball_vel.norm() > kReceiveV && v2dot(w.ball_vel, w.me - w.ball) > 0.0) {
       // the ball is coming at me (a pass): step onto its line and face it, so it
       // rolls straight into the mouth; chasing it sideways makes it bounce off
       const V2Vec vh = w.ball_vel.unit();
       const double along = v2dot(w.me - w.ball, vh);
       const V2Vec c = w.ball + vh * std::max(0.3, along);
-      if (v2dist(c, w.me) < 1.5) {
+      if (v2dist(c, w.me) < kReceiveD) {
         v2GoTo(data, w, c + vh * 0.285, (vh * -1.0).angle(), kVmax, false);
         return;
       }
