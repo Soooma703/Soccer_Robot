@@ -10,13 +10,15 @@ RoboCup 中型ロボットリーグ（MSL）向けのサッカーロボット「
 
 | 名前 | 種類 | 中身 |
 |---|---|---|
-| `main` | ブランチ | 移行前の元のコード（Windows 版、2026-06-10 時点）。 |
-| `ros2-migration` | ブランチ | ROS 2 への移行と Isaac Sim での 5 対 5。 |
+| `main` | ブランチ | 移行前の元のコード（Windows 版、2026-06-10 時点）と、この説明。ROS 2 のコードは入っていません。 |
+| `ros2-migration` | ブランチ | ROS 2 への移行と、Isaac Sim での 5 対 5（CAD の見た目のロボット 10 台、約 38 FPS）。 |
 | `ros2-legacy-v1` | タグ | **Ver1**。元の戦術をそのまま ROS 2 に移した版。Ver2 と比べるときの基準です。 |
-| `ver2-tactics` | ブランチ | **Ver2**。5 対 5 の戦術の強化版（作業中）。 |
+| `ver2-tactics` | ブランチ | **Ver2**。5 対 5 の戦術の強化版（タイムマージン理論、Isaac の実測値に合わせたパス、色分けの印、黒い板）。開発記録は `docs/開発記録.md`。 |
+| `claude/project-thread-5lkpya` | ブランチ（作業中） | `ver2-tactics` に、**クラウドで動く簡易 3D シミュ（MuJoCo、GPU 不要）**を足したもの。Ver1/Ver2 の本物の戦術コードで 5 分の試合が約 4 秒。Isaac と同じ場面を比べるシナリオ、改善中の Ver2 も入ります。 |
+| `claude/project-thread-g7qvyt` | ブランチ（作業中） | `ver2-tactics` に、Isaac Sim のコートの周りの観客席（見た目だけ、`--venue full|stands|off`）を足したもの。 |
 
-コードを見るときや動かすときは、`ver2-tactics`（最新）か `ros2-legacy-v1`（Ver1）に切り替えてください。
-`main` には ROS 2 のコードはまだ入っていません。
+`claude/` で始まるブランチは作業中のもので、確認が済んだら `ver2-tactics` に取り込みます。
+コードを見るときや動かすときは、`ver2-tactics`（最新の安定版）か `ros2-legacy-v1`（Ver1）に切り替えてください。
 
 ```bash
 git clone https://github.com/Soooma703/Soccer_Robot.git
@@ -102,6 +104,19 @@ bash arena_eval.sh v2 v1 10 600 /tmp/v2_vs_v1.jsonl 6
 ```
 
 センサーのノイズや通信の遅れ、相手の戦い方を変えたときの強さは `arena_robust.py` で調べられます。
+
+### 6. クラウドや PC で簡易 3D の試合を回す（`claude/project-thread-5lkpya` ブランチ）
+
+GPU も ROS も不要です。`pip install mujoco` のあと、`ros2_ws` で実行します。
+
+```bash
+bash tools/build_arena3d.sh                                   # build_arena/ にビルド
+python3 tools/arena3d_eval.py --seeds 16 --conds clean,real   # Ver2 対 Ver1 を色を入れ替えて 32 試合
+python3 tools/arena3d_scenarios.py                            # Isaac との比較用シナリオ
+```
+
+コート、ロボットの当たり形状、ボールの持ち方とキックは Isaac の 5 対 5 と同じ式です。
+場外はスローイン・ゴールキック・コーナーで再開します。見た目は簡易描画です（`sim/mujoco/render_trace.py` で動画にできます）。
 
 ## Ver2 で目指していること
 
