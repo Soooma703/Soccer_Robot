@@ -80,6 +80,8 @@ struct V2World
   std::vector<V2Vec> opps;       // opponents in view
   std::vector<V2Vec> opp_vel;    // their velocities, from frame to frame (same order)
   std::vector<V2Vec> mates_all;  // every teammate position except me (goalie included)
+  bool gk_hold{false};           // our goalie has the ball in its mouth
+  V2Vec gk;                      // our goalie (when known)
   // field
   double L{22.0}, W{14.0}, gw{2.4}, pa_d{2.25}, pa_w{6.9}, ga_d{0.75}, ga_w{3.9};
 };

@@ -40,7 +40,11 @@ def run(job):
         cmd += ['--magenta-env' if blue_is_a else '--blue-env', b_env]
     if ev_dir:
         cmd += ['--events', f'{ev_dir}/{cond}_s{seed}.jsonl', '--trace', f'{ev_dir}/{cond}_s{seed}.csv']
-    out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+    pr = subprocess.run(cmd, capture_output=True, text=True)
+    if pr.returncode != 0:
+        print('FAILED:', ' '.join(cmd), '\n', pr.stderr[-600:], file=sys.stderr)
+        return None
+    out = pr.stdout.strip().splitlines()[-1]
     r = json.loads(out)
     ia, ib = (0, 1) if blue_is_a else (1, 0)
     r.update(cond=cond, a_side='blue' if blue_is_a else 'magenta', ia=ia, ib=ib)
@@ -62,6 +66,7 @@ def summarise(rows):
             'gf': round(mean(lambda r: r['goals'][r['ia']]), 2),
             'ga': round(mean(lambda r: r['goals'][r['ib']]), 2),
             'opp_touch': round(mean(lambda r: r['touches'][r['ib']]), 1),
+            'opp_gain': round(mean(lambda r: r['gains'][r['ib']]), 1),
             'zero_touch_games': sum(r['touches'][r['ib']] == 0 for r in rs),
             'pass_ok%': round(100 * sum(r['passes_ok'][r['ia']] for r in rs)
                               / max(1, sum(r['passes'][r['ia']] for r in rs))),
@@ -98,7 +103,7 @@ def main():
     jobs = [(a.bin, a.a, a.b, s, c, a.duration, a.a_env, a.b_env, a.keep_events, a.extra.split())
             for c in a.conds.split(',') for s in range(a.seed0, a.seed0 + a.seeds)]
     with cf.ThreadPoolExecutor(max(1, a.jobs)) as ex:
-        rows = list(ex.map(run, jobs))
+        rows = [r for r in ex.map(run, jobs) if r is not None]
     if a.out:
         with open(a.out, 'w') as f:
             for r in rows:

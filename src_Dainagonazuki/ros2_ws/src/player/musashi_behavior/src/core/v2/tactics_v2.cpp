@@ -83,6 +83,10 @@ double kHandicap = tun("V2_HANDICAP", 0.0);     // 0..1 playing-with-people mode
 double kAdapt = tun("V2_ADAPT", 0.0);           // 1 = ease off by itself when ahead on goals
 double g_soft = 0.0;                            // handicap in effect this cycle
 double kKeepDecay = tun("V2_KEEP_DECAY", 0.85);  // holding on is worth less than moving the ball
+// 3D arena (MuJoCo), 2026-12-11
+double kGkPass = tun("V2_GK_PASS", 1.0);         // 1 = the goalie passes to an open mate instead of clearing
+double kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
+double kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);  // weight of progress to goal in the space dribble  // 1 = dribble into time to spare, ball turned away from the nearest opponent
 }  // namespace
 
 // Re-read the V2_* variables (the arena sets them per team after fork()).
@@ -129,6 +133,9 @@ void v2_reload_tunables()
   kHandicap = tun("V2_HANDICAP", 0.0);
   kAdapt = tun("V2_ADAPT", 0.0);
   kKeepDecay = tun("V2_KEEP_DECAY", 0.85);
+  kGkPass = tun("V2_GK_PASS", 1.0);
+  kSpaceDribble = tun("V2_SPACE_DRIBBLE", 1.0);
+  kDribbleProg = tun("V2_DRIBBLE_PROG", 0.8);
 }
 
 namespace
@@ -798,7 +805,11 @@ void Behavior::v2Run(Data & data)
   for (const auto & t : data.teammates) {
     if (!t.available) {continue;}
     w.mates_all.push_back(V2Vec(t.position.x, t.position.y));
-    if (t.role == Role::Goalie) {continue;}
+    if (t.role == Role::Goalie) {
+      w.gk_hold = t.haveBall != 0;
+      w.gk = V2Vec(t.position.x, t.position.y);
+      continue;
+    }
     V2Player p;
     p.id = t.id;
     p.p = V2Vec(t.position.x, t.position.y);
@@ -894,6 +905,8 @@ void Behavior::v2FieldPlayer(Data & data, const V2World & w)
   for (const auto & o : w.opps) {opp_eta = std::min(opp_eta, v2dist(o, w.ball) / kOppSpeed);}
   bool we_hold = false, they_hold = false;
   for (const auto & p : w.field) {we_hold = we_hold || p.haveBall;}
+  const bool gk_outlet = kGkPass > 0.5 && w.gk_hold;   // our goalie has it and looks for a pass
+  we_hold = we_hold || gk_outlet;
   double our_near = 1e9;
   for (const auto & p : w.field) {our_near = std::min(our_near, v2dist(p.p, w.ball));}
   for (const auto & o : w.opps) {they_hold = they_hold || (v2dist(o, w.ball) < 0.45 && our_near > 0.45);}
@@ -969,6 +982,15 @@ void Behavior::v2FieldPlayer(Data & data, const V2World & w)
 
   int my_index = -1;
   for (size_t i = 0; i < w.field.size(); ++i) {if (w.field[i].me) {my_index = static_cast<int>(i);}}
+  if (my_index == att && gk_outlet) {
+    // our goalie holds the ball: do not crowd it, offer a pass on the other side
+    data.role = v2.role = V2Role::Supporter;
+    const V2Vec first = support_spot(w, v2, w.gk);
+    V2Vec p(first.x, std::fabs(first.y) > 1.0 ? -first.y : first.y + (first.y > 0 ? -3.0 : 3.0));
+    p = out_of_own_penalty(w, in_field(w, p, 0.8), 0.8);
+    v2GoTo(data, w, p, (w.ball - p).angle(), kVmax, true);
+    return;
+  }
   if (my_index == att) {
     data.role = v2.role = V2Role::Attacker;
     v2Attacker(data, w);
@@ -1233,8 +1255,47 @@ void Behavior::v2Attacker(Data & data, const V2World & w)
     return;
   }
 
-  // dribble: the free direction closest to the goal direction
   const double gdir = (goal - w.me).angle();
+  if (kSpaceDribble > 0.5) {
+    // dribble where we keep the most seconds to spare (any direction: the base is
+    // omnidirectional), progress towards goal only as a tie-breaker; with an
+    // opponent close, keep the body between it and the ball (face away from it)
+    constexpr double kDribbleV = 1.3;
+    double best_s = -1e9, best_dir = gdir;
+    for (int k = 0; k < 24; ++k) {
+      const double a = k * 15.0 * kPi / 180.0;
+      const V2Vec end = w.me + v2polar(1.0, a);
+      if (std::fabs(end.y) > w.W / 2.0 - 0.5 || std::fabs(end.x) > w.L / 2.0 - 0.5) {continue;}
+      if (end.x > w.L / 2.0 - w.ga_d - 0.3 && std::fabs(end.y) < w.ga_w / 2.0 + 0.3) {continue;}
+      if (in_own_penalty(w, end, 0.2)) {continue;}
+      const double spare = opp_time(w, end + v2polar(0.285, a)) - 1.0 / kDribbleV;
+      double s = clampd(spare, -1.0, 1.5) + kDribbleProg * std::cos(angdiff(a, gdir));
+      // the dribble limit: do not wander away from where we got the ball
+      if (v2dist(end, v2.gained_at) > 2.5) {s -= 0.5;}
+      if (v2.dribble_valid && std::fabs(angdiff(a, v2.dribble_dir)) < 0.3) {s += 0.15;}
+      if (s > best_s) {best_s = s; best_dir = a;}
+    }
+    v2.dribble_valid = true;
+    v2.dribble_dir = best_dir;
+    double face = best_dir;
+    int near_k = -1;
+    double near_d = 1e9;
+    for (size_t k = 0; k < w.opps.size(); ++k) {
+      const V2Vec v = k < w.opp_vel.size() ? w.opp_vel[k] : V2Vec();
+      const double dk = v2dist(w.opps[k] + v * kTmLat, w.me);
+      if (dk < near_d) {near_d = dk; near_k = static_cast<int>(k);}
+    }
+    if (near_k >= 0 && near_d < 1.8) {
+      const V2Vec v = near_k < static_cast<int>(w.opp_vel.size()) ? w.opp_vel[near_k] : V2Vec();
+      const double away = (w.me - (w.opps[near_k] + v * kTmLat)).angle();
+      // face away from it, leaning towards where we go (a shield that still moves on)
+      face = away + 0.5 * angdiff(best_dir, away);
+    }
+    const V2Vec target = out_of_opp_goal_area(w, w.me + v2polar(1.0, best_dir));
+    v2GoTo(data, w, target, face, kDribbleV, false);
+    return;
+  }
+  // dribble: the free direction closest to the goal direction
   double best_s = -1e9, best_dir = gdir;
   for (int k = -6; k <= 6; ++k) {
     const double a = gdir + k * 15.0 * kPi / 180.0;
@@ -1270,6 +1331,59 @@ void Behavior::v2Goalie(Data & data, const V2World & w)
   double opp_eta = 1e9;
   for (const auto & o : w.opps) {opp_eta = std::min(opp_eta, v2dist(o, b) / kOppSpeed);}
   const double my_eta = v2dist(w.me, b) / kVmax;
+  if (kGkPass > 0.5 && w.have_ball) {
+    // distribute: pass to the mate with the most seconds to spare; with time on the
+    // ball wait for one to get open; clear forward (never sideways into touch) only
+    // when an opponent is about to arrive
+    if (!v2.holding) {v2.holding = true; v2.hold_since = w.now; v2.kick_mode = 0;}
+    const double held_s = (w.now - v2.hold_since) / 1000.0;
+    const bool charged = w.now - v2.kicked_at > KICKER_WAIT_TIME + 100.0;
+    const double spare = opp_time(w, w.me);
+    if (v2.kick_mode == 4 && (w.now - v2.kick_since) / 1000.0 > 1.5) {v2.kick_mode = 0;}
+    if (v2.kick_mode != 4) {
+      const TmPass tp = tm_best_pass(w, w.heading);
+      if (tp.ok) {
+        v2.kick_mode = 4;
+        v2.kick_since = w.now;
+        v2.aim_heading = (tp.pt - w.me).angle();
+        v2.aim_tol = clampd(std::atan2(0.35, v2dist(w.me, tp.pt)), 0.06, 0.25);
+        v2.kick_power = tp.power;
+      } else if (held_s > 4.0 || spare < 0.8) {
+        double best_s = -1e9, best_a = 0.0;
+        for (int k = -3; k <= 3; ++k) {
+          const double a = k * 12.0 * kPi / 180.0;
+          const V2Vec end = w.me + v2polar(5.0, a);
+          double clear = 3.0;
+          for (const auto & o : w.opps) {clear = std::min(clear, seg_dist(o, w.me, end));}
+          const double s = clear + 0.3 * std::cos(a);
+          if (s > best_s) {best_s = s; best_a = a;}
+        }
+        v2.kick_mode = 4;
+        v2.kick_since = w.now;
+        v2.aim_heading = best_a;
+        v2.aim_tol = 0.12;
+        v2.kick_power = KICKER_MAX_POWER;
+      }
+    }
+    if (v2.kick_mode == 4) {
+      const double err = angdiff(v2.aim_heading, w.heading + data.odometry.omega * kLatency);
+      if (std::fabs(err) < v2.aim_tol && charged) {
+        v2Kick(data, v2.kick_power);
+        v2.kick_mode = 0;
+        stop();
+      } else {
+        move(0.0, 0.0, clampd(4.0 * angdiff(v2.aim_heading, w.heading), -3.0, 3.0));
+      }
+    } else {
+      // wait for an option, facing up the field
+      move(0.0, 0.0, clampd(3.0 * angdiff(0.0, w.heading), -2.0, 2.0));
+    }
+    return;
+  }
+  if (kGkPass > 0.5 && !w.have_ball) {
+    v2.holding = false;
+    if (v2.kick_mode == 4) {v2.kick_mode = 0;}
+  }
   if (w.have_ball || v2.kick_mode == 3) {
     if (!w.have_ball) {v2.kick_mode = 0;}
     else {

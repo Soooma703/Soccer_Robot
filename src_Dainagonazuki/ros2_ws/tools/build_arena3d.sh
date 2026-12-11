@@ -10,7 +10,7 @@ G="$WS/src/shared/musashi_geometry/include"
 MJ="${MUJOCO_DIR:-$(python3 -c 'import mujoco,os;print(os.path.dirname(mujoco.__file__))')}"
 MJLIB="$(ls "$MJ"/libmujoco.so* | head -1)"
 mkdir -p "$OUT/obj"
-FLAGS="-std=c++17 -O2 -fPIC -I$B/include -I$B/src -I$G"
+FLAGS="-std=c++17 -O2 -g -fPIC -I$B/include -I$B/src -I$G"
 SRCS=$(find "$B/src/core" -name '*.cpp'; echo "$B/src/world_io.cpp")
 for f in $SRCS; do
   o="$OUT/obj/$(echo "${f#$B/}" | tr / _).o"
@@ -22,5 +22,5 @@ rm -f "$OUT/libbehavior_core.a"
 ar rcs "$OUT/libbehavior_core.a" "$OUT"/obj/*.o
 g++ $FLAGS -Wall -Wextra "$B/src/arena/arena.cpp" "$OUT/libbehavior_core.a" -o "$OUT/musashi_arena"
 g++ $FLAGS -Wall -Wextra -I"$MJ/include" "$B/src/arena3d/arena3d.cpp" "$OUT/libbehavior_core.a" \
-  "$MJLIB" -Wl,-rpath,"$(dirname "$MJLIB")" -o "$OUT/musashi_arena3d"
+  "$MJLIB" -Wl,-rpath,"$(dirname "$MJLIB")" -rdynamic -o "$OUT/musashi_arena3d"
 echo "built $OUT/musashi_arena $OUT/musashi_arena3d"

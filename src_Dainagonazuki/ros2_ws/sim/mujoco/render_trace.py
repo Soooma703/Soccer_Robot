@@ -39,6 +39,8 @@ def main():
     ap.add_argument('--height', type=int, default=540)
     ap.add_argument('--camera', default='broadcast')
     ap.add_argument('--events', default=None, help='events jsonl: shows the score')
+    ap.add_argument('--follow', type=float, default=0.0, help='camera follows the ball from this distance [m]')
+    ap.add_argument('--montage', type=int, default=0, help='with --at: N frames, 0.4 s apart, ending at --at')
     a = ap.parse_args()
 
     m = mujoco.MjModel.from_xml_path(a.model)
@@ -68,7 +70,14 @@ def main():
             d.qpos[iy] = float(row[f'{name}_y'])
             d.qpos[iw] = float(row[f'{name}_yaw'])
         mujoco.mj_forward(m, d)
-        renderer.update_scene(d, camera=a.camera)
+        if a.follow > 0:
+            cam = mujoco.MjvCamera()
+            cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+            cam.lookat[:] = [d.qpos[jb], d.qpos[jb + 1], 0.2]
+            cam.distance, cam.elevation, cam.azimuth = a.follow, -50.0, 90.0
+            renderer.update_scene(d, camera=cam)
+        else:
+            renderer.update_scene(d, camera=a.camera)
         img = Image.fromarray(renderer.render())
         t = float(row['t'])
         score = [0, 0]
@@ -81,6 +90,20 @@ def main():
                 fill=(255, 255, 255))
         return img
 
+    if a.at is not None and a.montage > 1:
+        ims = []
+        for k in range(a.montage):
+            tt = a.at - 0.4 * (a.montage - 1 - k)
+            ims.append(frame(min(rows, key=lambda r: abs(float(r['t']) - tt))))
+        cols = min(4, a.montage)
+        rows_n = (a.montage + cols - 1) // cols
+        sheet = Image.new('RGB', (cols * a.width, rows_n * a.height))
+        for k, im in enumerate(ims):
+            sheet.paste(im, ((k % cols) * a.width, (k // cols) * a.height))
+        sheet.save(a.out)
+        print(a.out)
+        sys.stdout.flush()
+        os._exit(0)
     if a.at is not None:
         row = min(rows, key=lambda r: abs(float(r['t']) - a.at))
         frame(row).save(a.out)

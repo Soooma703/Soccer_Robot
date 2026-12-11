@@ -319,7 +319,7 @@ void Behavior::posMyThrowIn(Data &data)
         }
 
 		//シュートポイントの選択（ポジショニングのため）
-		int count_i;
+		int count_i = 0;   // was uninitialised: crashed when no shoot point was within 20 m (alpha unknown)
 		double distance[7];
 		double mindis = 20.0;
 		for (int i = 0; i < 7; i++){

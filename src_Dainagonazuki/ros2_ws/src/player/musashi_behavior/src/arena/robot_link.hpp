@@ -8,7 +8,11 @@
 // behaviour cycle and reads back a Rep.
 #pragma once
 
+#include <execinfo.h>
+#include <signal.h>
 #include <unistd.h>
+
+#include <cstdio>
 
 #include <cmath>
 #include <cstdlib>
@@ -107,9 +111,25 @@ inline void apply_env(const std::string & spec)
   v2_reload_tunables();
 }
 
+inline int g_crash_id = 0;
+inline void crash_handler(int sig)
+{
+  char msg[128];
+  const int k = std::snprintf(msg, sizeof(msg), "robot %d (pid %d) crashed: signal %d at t=%.2f s\n",
+    g_crash_id, static_cast<int>(::getpid()), sig, g_now_ms / 1000.0);
+  if (k > 0) {(void)!::write(2, msg, static_cast<size_t>(k));}
+  void * bt[64];
+  backtrace_symbols_fd(bt, backtrace(bt, 64), 2);
+  _exit(128 + sig);
+}
+
 [[noreturn]] inline void robot_main(int fd, int id, bool magenta, int strategy, int fixed,
   const std::string & env)
 {
+  g_crash_id = (magenta ? 100 : 0) + id;
+  ::signal(SIGSEGV, crash_handler);
+  ::signal(SIGFPE, crash_handler);
+  ::signal(SIGABRT, crash_handler);
   apply_env(env);
   const auto field = musashi_geometry::field_preset("msl");
   set_field(field);
