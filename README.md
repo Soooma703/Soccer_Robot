@@ -8,19 +8,18 @@ RoboCup 中型ロボットリーグ（MSL）向けのサッカーロボット「
 
 ## ブランチとタグ
 
-ブランチは 4 つ、タグは 1 つです（2026-12-15 時点）。下ほど新しい内容です。
+ブランチは 3 つに分けています。下ほど新しい内容です。
 
-| 名前 | 種類 | 中身 | 最終更新 |
-|---|---|---|---|
-| `main` | ブランチ | 移行前の元のコード（Windows 版、2026-06-10 時点）と、この説明だけ。ROS 2 のコードは入っていません。 | 12/15（説明の更新） |
-| `ros2-migration` | ブランチ | ROS 2 への移行と、Isaac Sim での 5 対 5（CAD の見た目のロボット 10 台、約 38 FPS）。中身は Ver1 のタグと同じです。 | 12/9 |
-| `ros2-legacy-v1` | タグ | **Ver1**。元の戦術をそのまま ROS 2 に移した版。`ros2-migration` の最後と同じ場所に付いています。Ver2 と比べるときの基準です。 | 12/9 |
-| `ver2-tactics` | ブランチ | **Ver2（Isaac で動かしてきた版）**。`ros2-migration` にタイムマージン理論の戦術、Isaac の実測値に合わせたパス、色分けの印、黒い板、観客席を足したもの。Isaac Sim で見るときはこれ。 | 12/10 |
-| `claude/project-thread-5lkpya` | ブランチ（作業中・一番新しい） | `ver2-tactics` に、**クラウドや PC で動く簡易 3D シミュ（MuJoCo、GPU 不要）**と、そこで改善を重ねた **最新の Ver2** を足したもの（`ver2-tactics` より 23 コミット先）。5 分の試合が約 4 秒で、400 試合を PC で約 7 分で評価できます。開発記録は `docs/開発記録.md`。 | 12/11 |
+| 名前 | 種類 | 中身 |
+|---|---|---|
+| `main` | ブランチ | **元のコード**。移行前の Windows 版（2026-06-10 時点）と、この説明だけです。ROS 2 のコードは入っていません。 |
+| `ros2-migration` | ブランチ | **ROS 2 への移行**。元の戦術をそのまま ROS 2 に移し、Isaac Sim で 5 対 5（CAD の見た目のロボット 10 台、約 38 FPS）を動かせるようにした版です。 |
+| `ver2-tactics` | ブランチ（作業中） | **戦術を改良している版（Ver2）**。タイムマージン理論の戦術、Isaac の実測値に合わせたパス、色分けの印と観客席、クラウドや PC で動く簡易 3D シミュ（MuJoCo、GPU 不要）が入っています。改善はこのブランチに積み重ねます。開発記録は `docs/開発記録.md`。 |
+| `ros2-legacy-v1` | タグ | **Ver1** の目印。`ros2-migration` の最後と同じ場所に付いています。Ver2 と比べるときの基準です。 |
 
-### いまの実力（最新の Ver2 対 Ver1、簡易 3D シミュで 400 試合）
+### いまの実力（Ver2 対 Ver1、簡易 3D シミュで 400 試合）
 
-| 条件 | 結果 | 平均得点 |
+| 条件 | 勝ち | 平均得点 |
 |---|---|---|
 | 実機に近い乱れあり（ノイズ・見失い・遅れ・キックのぶれ） | 約 351〜362 勝 / 400 | 約 2.4〜2.65 点（失点 約 0.4） |
 | 乱れなし | 約 260 勝 / 400（引き分けが多い） | 約 1.1 点（失点 約 0.15） |
@@ -29,19 +28,11 @@ RoboCup 中型ロボットリーグ（MSL）向けのサッカーロボット「
 - 96 試合では偶然の差が大きいので、採用するかどうかは 400 試合で決めています。
 - 次の課題は、パスを減らさずに強くすること（相手を速めに見積もるようにしてから、保持 1 回あたりのパスが 0.43 → 0.34 本に減りました）。
 
-`claude/` で始まるブランチは作業中のもので、Isaac での確認が済んだら `ver2-tactics` に取り込みます（まだ取り込んでいません）。
-コードを見るときや動かすときは、目的に合わせて切り替えてください。
-
-- 最新の Ver2 と簡易 3D シミュ：`claude/project-thread-5lkpya`
-- Isaac で動かしてきた Ver2：`ver2-tactics`
-- Ver1：`ros2-legacy-v1`
-
 ```bash
 git clone https://github.com/Soooma703/Soccer_Robot.git
 cd Soccer_Robot
-git checkout claude/project-thread-5lkpya   # 最新の Ver2 と簡易 3D シミュ
-# git checkout ver2-tactics               # Isaac で動かしてきた Ver2
-# git checkout ros2-legacy-v1             # Ver1
+git checkout ver2-tactics      # Ver2（戦術の改良版）
+# git checkout ros2-legacy-v1  # Ver1
 ```
 
 ## フォルダ構成
@@ -125,7 +116,7 @@ bash arena_eval.sh v2 v1 10 600 /tmp/v2_vs_v1.jsonl 6
 
 センサーのノイズや通信の遅れ、相手の戦い方を変えたときの強さは `arena_robust.py` で調べられます。
 
-### 6. クラウドや PC で簡易 3D の試合を回す（`claude/project-thread-5lkpya` ブランチ）
+### 6. クラウドや PC で簡易 3D の試合を回す（`ver2-tactics` ブランチ）
 
 GPU も ROS も不要です。`pip install mujoco` のあと、`ros2_ws` で実行します。
 
