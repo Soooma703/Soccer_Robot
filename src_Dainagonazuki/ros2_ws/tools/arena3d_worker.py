@@ -27,7 +27,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--queue', required=True)
     ap.add_argument('--repo', required=True)
-    ap.add_argument('--branch', default='claude/project-thread-5lkpya')
+    ap.add_argument('--branch', default='ver2-tactics')
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
     a = ap.parse_args()
     q = pathlib.Path(a.queue)
